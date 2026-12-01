@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Estante Gêmea · recomendações a partir do seu Skoob</title>
+  <meta name="description" content="Conecte seu Skoob e receba indicações de livros de leitores que dão as mesmas notas que você." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- ============ TOPO ============ -->
+  <header class="top">
+    <div class="wrap top-inner">
+      <a class="logo" href="#">estante<span>gêmea</span></a>
+      <div class="top-right">
+        <button class="btn" data-open-login id="navLogin">Entrar</button>
+        <div class="me" id="navMe" hidden>
+          <img id="navAvatar" alt="" referrerpolicy="no-referrer" />
+          <span>Olá, <b id="navName"></b>!</span>
+          <button class="btn-text" id="logout">Sair</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- ============ DESLOGADO ============ -->
+    <section id="landing">
+      <div class="wrap hero">
+        <div class="hero-text">
+          <h1>Descubra o próximo livro com quem dá as mesmas notas que você.</h1>
+          <p class="lead">A Estante Gêmea lê a sua estante do Skoob, encontra leitores que avaliaram seus livros favoritos igual a você e mostra o que eles amaram e você ainda não leu.</p>
+          <button class="btn btn-lg" data-open-login>Entrar com minha conta Skoob</button>
+          <p class="note">Grátis. Só leitura: nada é publicado na sua conta.</p>
+        </div>
+
+        <div class="demo-card" aria-hidden="true">
+          <div class="demo-head">
+            <div class="demo-cover"><span>Seu próximo<br>favorito</span></div>
+            <div>
+              <b class="demo-title">Livro recomendado</b>
+              <span class="demo-author">Autor do livro</span>
+              <div class="rate-row"><span class="badge">4.7</span><span class="stars">★★★★★</span></div>
+              <span class="chip">Fantasia</span> <span class="chip">Aventura</span>
+            </div>
+          </div>
+          <div class="boxes three">
+            <div class="box"><small>Gêmeos que amaram</small><b>18</b></div>
+            <div class="box"><small>Afinidade</small><b>97%</b></div>
+            <div class="box"><small>Nota dos gêmeos</small><b>4,8</b></div>
+          </div>
+          <div class="bluebar"><span>♥ Porque quem concordou com você em <i>Seu livro favorito</i> amou este.</span></div>
+        </div>
+      </div>
+
+      <div class="wrap">
+        <h2 class="section-title">Como funciona</h2>
+        <div class="boxes three how">
+          <div class="box"><b class="n">1</b><h3>Entre com seu Skoob</h3><p>Use a mesma conta que você já usa no Skoob: e-mail e senha, ou link de acesso por e-mail (para quem entra com Facebook, Google ou Apple).</p></div>
+          <div class="box"><b class="n">2</b><h3>Achamos seus leitores gêmeos</h3><p>Procuramos quem deu a mesma nota que você nos seus favoritos e comparamos a estante inteira: quem amou o que você detestou fica de fora.</p></div>
+          <div class="box"><b class="n">3</b><h3>Indicações do seu jeito</h3><p>Juntamos o que seus gêmeos amaram e ajustamos pelos gêneros que você curte. Não gostou de alguma? Clique em “Não curti” e a próxima lista já aprende.</p></div>
+        </div>
+        <div class="bluebar big">
+          <span>✓ Grátis</span><span>✓ Sua senha vai direto para o Skoob</span><span>✓ Não mexemos na sua estante</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ LOGADO ============ -->
+    <section id="app" class="wrap layout" hidden>
+      <aside class="side">
+        <img class="side-avatar" id="sideAvatar" alt="" referrerpolicy="no-referrer" />
+        <b class="side-name" id="sideName"></b>
+        <span class="side-user" id="sideUser"></span>
+        <nav class="side-menu">
+          <a href="#sec-recs">Recomendações <span id="cntRecs">–</span></a>
+          <a href="#sec-twins">Leitores gêmeos <span id="cntTwins">–</span></a>
+          <a href="#sec-taste">Seu gosto</a>
+          <a href="#sec-disliked">Não curti <span id="cntDisliked">0</span></a>
+        </nav>
+        <details class="side-opts">
+          <summary>Opções</summary>
+          <label>Favorito a partir de
+            <select id="minRating"><option value="3">3 estrelas</option><option value="4" selected>4 estrelas</option><option value="4.5">4,5 estrelas</option><option value="5">5 estrelas</option></select>
+          </label>
+          <label>Nota parecida = diferença de até
+            <select id="tolerance"><option value="0">0 (nota igual)</option><option value="0.5" selected>meia estrela</option><option value="1">1 estrela</option></select>
+          </label>
+          <label>Recomendar para outro perfil
+            <input id="profile" placeholder="link do perfil no Skoob" autocomplete="off" />
+          </label>
+        </details>
+      </aside>
+
+      <div class="content">
+        <div class="content-head">
+          <div>
+            <h1 class="page-title">Suas recomendações</h1>
+            <p class="muted" id="subtitle">Clique em gerar para analisar sua estante. Leva cerca de 1 a 2 minutos.</p>
+          </div>
+          <form id="recForm"><button class="btn btn-lg" id="recBtn">Gerar recomendações</button></form>
+        </div>
+
+        <div id="progress" class="box progress" hidden>
+          <div class="progress-top"><span id="progressText">Começando…</span><b id="progressPct">0%</b></div>
+          <div class="bar"><i id="progressBar"></i></div>
+        </div>
+
+        <div id="error" class="alert" role="alert" hidden></div>
+
+        <div id="result" hidden>
+          <div class="boxes four" id="stats"></div>
+
+          <div class="bluebar taste" id="sec-taste"></div>
+
+          <section id="sec-recs" class="panel">
+            <div class="panel-head"><h2>Escolhidos para você <span class="count" id="recsCount"></span></h2></div>
+            <div class="books" id="recs"></div>
+          </section>
+
+          <section id="sec-twins" class="panel">
+            <div class="panel-head">
+              <h2>Leitores gêmeos <span class="count" id="twinsCount"></span></h2>
+              <button class="btn-link" id="moreTwins" hidden>Ver todos</button>
+            </div>
+            <p class="muted small">Leitores do Skoob que deram as mesmas notas que você aos seus favoritos e cuja estante se parece com a sua.</p>
+            <div class="twins" id="twins"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head"><h2>Seus favoritos usados como ponto de partida</h2></div>
+            <div class="mini-covers" id="liked"></div>
+          </section>
+        </div>
+
+        <section id="sec-disliked" class="panel" hidden>
+          <div class="panel-head"><h2>Não curti <span class="count" id="dislikedCount"></span></h2></div>
+          <p class="muted small">Esses livros não voltam a ser recomendados, e gêneros, autores e leitores parecidos com eles perdem peso.</p>
+          <div class="disliked" id="disliked"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap">
+      <span class="logo small">estante<span>gêmea</span></span>
+      <p>Projeto independente, sem vínculo oficial com o Skoob. Usamos os dados da sua conta do Skoob apenas para gerar recomendações. <a href="/privacidade.html">Privacidade</a></p>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" hidden><span id="toastText"></span><button class="btn-link" id="toastUndo">Desfazer</button></div>
+
+  <!-- ============ LOGIN ============ -->
+  <div class="modal" id="loginModal" hidden>
+    <div class="modal-bg" data-close></div>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+      <button class="modal-x" data-close aria-label="Fechar">×</button>
+      <span class="logo">estante<span>gêmea</span></span>
+
+      <form class="step" data-step="email">
+        <h2 id="loginTitle">Entre com sua conta Skoob</h2>
+        <p class="muted">Digite o e-mail da sua conta no Skoob.</p>
+        <label class="field">E-mail<input type="email" name="email" required autocomplete="email" placeholder="voce@email.com" /></label>
+        <button class="btn btn-block" type="submit">Continuar</button>
+      </form>
+
+      <form class="step" data-step="password" hidden>
+        <h2>Senha do Skoob</h2>
+        <p class="muted">Entrando como <b data-email></b> · <button type="button" class="btn-link" data-goto="email">trocar</button></p>
+        <label class="field">Senha<input type="password" name="password" required autocomplete="current-password" /></label>
+        <button class="btn btn-block" type="submit">Entrar</button>
+        <div class="or"><span>ou</span></div>
+        <button type="button" class="btn btn-gray btn-block" data-send-link>Entro com Facebook, Google ou Apple: receber link por e-mail</button>
+      </form>
+
+      <form class="step" data-step="link" hidden>
+        <h2>Confira seu e-mail</h2>
+        <p class="muted">O Skoob enviou um link de acesso para <b data-email></b>.</p>
+        <ol class="howto">
+          <li>Abra o e-mail do Skoob.</li>
+          <li>Clique com o <b>botão direito</b> no botão de entrar e escolha <b>Copiar endereço do link</b>. Não clique no botão em si.</li>
+          <li>Cole aqui:</li>
+        </ol>
+        <label class="field">Link do e-mail<input name="link" required autocomplete="off" placeholder="https://…" /></label>
+        <button class="btn btn-block" type="submit">Entrar</button>
+        <p class="muted small center"><button type="button" class="btn-link" data-send-link>Reenviar link</button> · <button type="button" class="btn-link" data-goto="email">outro e-mail</button></p>
+      </form>
+
+      <p class="alert small" id="loginError" role="alert" hidden></p>
+      <p class="fine">Sua senha vai direto para o Skoob e não é guardada. <a href="/privacidade.html" target="_blank">Como usamos seus dados</a></p>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

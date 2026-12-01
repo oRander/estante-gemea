@@ -1,0 +1,90 @@
+# Estante Gêmea
+
+Plataforma web que lê seu perfil do Skoob e recomenda livros a partir dos seus **leitores gêmeos**:
+pessoas que deram as mesmas notas que você aos livros que você mais amou.
+
+## Como funciona a recomendação
+
+1. Pega seus favoritos (nota ≥ 4) e os livros que você avaliou mal (≤ 2,5) ou marcou “Não curti”.
+2. Nas resenhas dos seus favoritos, encontra quem deu **nota parecida** com a sua (candidatos a gêmeo).
+3. Lê a estante de cada candidato e compara com a **sua estante inteira**: concordar soma, discordar
+   subtrai, e amar um livro que você detestou pesa muito. Quem fica abaixo de 45% de semelhança é descartado.
+4. Junta o que os gêmeos amaram e você não leu, e ajusta a pontuação por:
+   - **gêneros** que você costuma avaliar bem ou mal;
+   - **autores** que você já avaliou mal;
+   - **popularidade**: livro “modinha” vale um pouco menos.
+5. O botão **Não curti** tira o livro da lista e ensina o algoritmo (fica salvo no navegador).
+
+## Rodar no computador
+
+Requer Node.js 20+.
+
+```bash
+npm install
+npm start          # usa o Skoob de verdade -> http://localhost:3000
+npm run demo       # dados fictícios; qualquer e-mail/senha entra
+```
+
+Variáveis de ambiente (opcionais):
+
+| Variável | Para quê |
+|---|---|
+| `PORT` | porta (padrão 3000) |
+| `SESSION_SECRET` | chave que criptografa as sessões; sem ela, reiniciar o servidor desloga todos |
+| `MAX_CONCURRENT_JOBS` | quantas buscas rodam ao mesmo tempo (padrão 2); as outras entram na fila |
+| `CACHE_MAX` | quantas respostas do Skoob ficam em cache (padrão 4000) |
+
+## Publicar de graça no Render
+
+1. Crie um repositório no GitHub e envie este projeto (`git push`).
+2. Em [render.com](https://render.com), crie uma conta (pode entrar com o GitHub).
+3. **New + → Blueprint** → escolha o repositório. O Render lê o `render.yaml`, cria o serviço no
+   plano gratuito e gera o `SESSION_SECRET` sozinho.
+4. Em poucos minutos o site fica no ar em `https://estante-gemea.onrender.com` (ou parecido), com HTTPS.
+
+No plano gratuito o site “dorme” após ~15 min sem acesso; a primeira visita depois disso leva
+~30 a 60 s para acordar. As sessões continuam valendo (ficam no cookie criptografado).
+
+## Login e privacidade
+
+- **E-mail e senha:** a senha vai direto para o Skoob e não é guardada.
+- **Link por e-mail** (para quem entra no Skoob com Facebook/Google/Apple): o Skoob envia um link; a
+  pessoa copia o endereço e cola na plataforma. Links de rastreamento de e-mail são seguidos sem
+  abrir a página final, para não “gastar” o código.
+- A chave de acesso do Skoob fica num **cookie httpOnly criptografado** (AES-256-GCM), válido por até 7 dias.
+- **Nada é guardado em banco de dados.** “Não curti” e a última lista ficam no navegador da pessoa.
+- Há limite de tentativas por IP (login e buscas), cabeçalhos de segurança e página `/privacidade.html`.
+
+## API do Skoob usada
+
+Não há API pública documentada; o projeto usa os endereços que o próprio site usa
+(base `https://prd-api.skoob.com.br/api`, mapeados em dez/2026). Se o Skoob mudar algo, ajuste `src/skoob.js`.
+
+| Rota | Login? | Uso |
+|---|---|---|
+| `GET /v1/user/check-email?email=E` | não | confere se a conta existe |
+| `POST /v1/user/signin-by-password` | não | e-mail + senha → token |
+| `POST /v2/user/request-token` | não | Skoob envia link de acesso por e-mail |
+| `POST /v2/user/signin` | não | código do link → token |
+| `GET /v1/user/profile` | sim | quem está logado |
+| `GET /v1/user/profile?user_id=ID` | não | dados de um perfil |
+| `GET /v1/bookshelf?user_id=ID&limit=100&page=N` | **sim** | estante + nota de cada livro |
+| `GET /v1/book/EDITION_ID/reviews?filter_type=most_liked\|recents&page=N&limit=20` | não | quem resenhou e a nota |
+| `GET /v1/book/EDITION_ID` | não | gêneros, média e nº de leitores |
+
+Uma busca completa faz ~300 requisições (com cache de 1 h, até 3 simultâneas e pausas entre elas)
+e leva de 2 a 3 minutos.
+
+> **Atenção:** é uma API não oficial. Usar em larga escala pode violar os termos de uso do Skoob ou
+> fazer o servidor ser bloqueado. Para uso pessoal e com amigos, o risco é bem menor.
+
+## Estrutura
+
+```
+server.js            servidor Express: login, sessões, fila e /api/recommend (progresso em NDJSON)
+src/skoob.js         cliente da API do Skoob (login, estante, resenhas, gêneros)
+src/recommender.js   algoritmo de recomendação
+src/demo.js          dados fictícios para testes (npm run demo)
+public/              site (index.html, style.css, app.js, privacidade.html)
+render.yaml          configuração de deploy no Render
+```

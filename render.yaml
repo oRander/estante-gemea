@@ -1,0 +1,17 @@
+# Configuração para publicar no Render (render.com) — plano gratuito.
+# No painel do Render: New + → Blueprint → escolha este repositório.
+services:
+  - type: web
+    name: estante-gemea
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: SESSION_SECRET # chave das sessões; o Render gera um valor aleatório
+        generateValue: true
+      - key: MAX_CONCURRENT_JOBS
+        value: "2"
