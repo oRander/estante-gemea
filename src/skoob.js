@@ -237,6 +237,13 @@ const auth = {
     if (!r.ok) {
       throw new SkoobError(r.status === 404 ? 'Não existe conta no Skoob com esse e-mail.' : 'Não consegui pedir o link ao Skoob.');
     }
+    // O Skoob responde 200 mesmo quando NÃO envia: { action: "reach_limit" } = limite de links atingido
+    if (/limit/i.test(String(r.data?.action || ''))) {
+      throw new SkoobError(
+        'O Skoob limita quantos links de acesso podem ser pedidos em pouco tempo, e esse limite foi atingido. Use o último link que chegou no seu e-mail (veja também o spam) ou tente de novo mais tarde.'
+      );
+    }
+    if (r.data?.action) console.log('[login] request-token action:', r.data.action);
   },
 
   /** Aceita o link inteiro recebido por e-mail ou só o código. */

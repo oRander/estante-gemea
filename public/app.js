@@ -107,6 +107,8 @@ $$('[data-send-link]', modal).forEach((b) =>
       await api('/api/auth/email-link', { email: loginEmail });
       showStep('link');
     } catch (err) {
+      // mesmo sem novo envio, deixa colar um link que já chegou antes
+      if (/limite/i.test(err.message)) showStep('link');
       loginError(err.message);
     } finally {
       b.disabled = false;
