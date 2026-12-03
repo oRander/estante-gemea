@@ -84,7 +84,12 @@ h1, h2, h3 { margin: 0; line-height: 1.2; }
 
 /* ---------- app: layout com coluna lateral (como as páginas do Skoob) ---------- */
 .layout { display: grid; grid-template-columns: 220px 1fr; gap: 40px; padding-block: 32px 72px; align-items: start; }
-.side { position: sticky; top: 88px; display: flex; flex-direction: column; align-items: flex-start; }
+/* grudada ao rolar, mas nunca mais alta que a tela: se não couber, rola por dentro */
+.side { position: sticky; top: 88px; display: flex; flex-direction: column; align-items: flex-start;
+  max-height: calc(100vh - 104px); overflow-y: auto; overscroll-behavior: contain; padding: 0 6px 12px 0; scrollbar-width: thin; }
+@media (min-width: 901px) and (max-height: 760px) {
+  .side-avatar { width: 96px; height: 96px; }
+}
 .side-avatar { width: 164px; height: 164px; border-radius: 12px; object-fit: cover; background: var(--gray); }
 .side-name { font-size: 1.15rem; margin-top: 14px; }
 .side-user { color: var(--contrast); font-size: .9rem; }
@@ -246,7 +251,7 @@ h1, h2, h3 { margin: 0; line-height: 1.2; }
   .boxes.four { grid-template-columns: repeat(2, 1fr); }
   .demo-card .boxes.three { grid-template-columns: repeat(3, 1fr); }
   .layout { grid-template-columns: 1fr; gap: 20px; }
-  .side { position: static; display: grid; grid-template-columns: 72px 1fr; column-gap: 14px; align-items: center; }
+  .side { position: static; max-height: none; overflow: visible; padding: 0; display: grid; grid-template-columns: 72px 1fr; column-gap: 14px; align-items: center; }
   .side-avatar { width: 72px; height: 72px; grid-row: span 2; }
   .side-name { margin: 0; align-self: end; }
   .side-user { align-self: start; }
