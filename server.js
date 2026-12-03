@@ -27,7 +27,7 @@ app.use((req, res, next) => {
 });
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
 
-app.get('/healthz', (_req, res) => res.send('ok'));
+app.get('/healthz', (_req, res) => res.send('ok ' + (process.env.RENDER_GIT_COMMIT || 'local').slice(0, 7)));
 
 // ---------------------------------------------------------------------------
 // Sessão: o token do Skoob + dados básicos do usuário vão CRIPTOGRAFADOS
@@ -86,7 +86,7 @@ function endSession(req, res) {
 // ---------------------------------------------------------------------------
 // Limite simples por IP (em memória)
 // ---------------------------------------------------------------------------
-function rateLimit({ windowMs, max, message }) {
+function rateLimit({ windowMs, max, message, key = (req) => req.ip }) {
   const hits = new Map();
   setInterval(() => {
     const now = Date.now();
@@ -94,16 +94,24 @@ function rateLimit({ windowMs, max, message }) {
   }, windowMs).unref();
   return (req, res, next) => {
     const now = Date.now();
-    const h = hits.get(req.ip) || { n: 0, reset: now + windowMs };
+    const id = key(req);
+    if (!id) return next(); // sem chave (ex.: sem login): a própria rota recusa
+    const h = hits.get(id) || { n: 0, reset: now + windowMs };
     if (h.reset < now) Object.assign(h, { n: 0, reset: now + windowMs });
     h.n++;
-    hits.set(req.ip, h);
+    hits.set(id, h);
     if (h.n > max) return res.status(429).json({ error: message });
     next();
   };
 }
 const authLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 20, message: 'Muitas tentativas de login. Espere alguns minutos.' });
-const recLimit = rateLimit({ windowMs: 60 * 60 * 1000, max: 12, message: 'Muitas buscas em pouco tempo. Tente de novo daqui a pouco.' });
+// buscas contam por usuário logado (amigos na mesma rede não dividem a cota; chamada sem login não gasta)
+const recLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 12,
+  message: 'Muitas buscas em pouco tempo. Tente de novo daqui a pouco.',
+  key: (req) => readSession(req)?.user.id,
+});
 
 const wrap = (fn, etapa) => (req, res) =>
   fn(req, res).catch((e) => {
