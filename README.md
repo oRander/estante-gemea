@@ -15,6 +15,32 @@ pessoas que deram as mesmas notas que você aos livros que você mais amou.
    - **popularidade**: livro “modinha” vale um pouco menos.
 5. O botão **Não curti** tira o livro da lista e ensina o algoritmo (fica salvo no navegador).
 
+## Avaliação do algoritmo
+
+ (só para quem está logado, sobre a própria estante) faz uma avaliação offline:
+esconde parte dos livros que a pessoa avaliou com 4 ou mais, roda cada versão como se ela não tivesse
+lido esses livros e mede quantos voltam nas recomendações (validação cruzada em 3 partes).
+
+Resultado numa estante real (46 favoritos, ~15 escondidos por rodada, dez/2026):
+
+| Versão | Acertos top 10 | Acertos top 24 | Recall@24 | MRR |
+|---|---|---|---|---|
+| Linha de base (mais amados pelos gêmeos) | 3 | 4 | 8,6% | 0,144 |
+| v1 () | 2 | 5 | 10,7% | 0,161 |
+| v2 com notas centradas na média | 0 | 1 | 2,1% | 0,021 |
+| v2 com peso de leitura recente | 1 | 3 | 6,4% | 0,086 |
+| **v2 (padrão atual)** | 1 | 4 | 8,6% | 0,146 |
+
+Conclusões:
+- **Notas centradas na média pioraram muito**: no Skoob a maioria dá notas altas, então 4 e 4,5 viram
+  "abaixo da média" e quase tudo é descartado. Ficou desligado ().
+- **Peso de leitura recente** piorou um pouco; também desligado ().
+- **Séries, limite por autor e lista Quero ler** não mudaram os acertos, e deixam a lista mais útil
+  (sem 5 volumes da mesma série, sem recomendar o #3 antes do #1). Note que agrupar séries limita
+  os acertos por desenho: só um volume de cada série pode aparecer.
+- É **uma única estante** e diferenças de 1–2 acertos estão dentro do ruído: v1 e v2 estão empatados.
+  Para conclusões firmes, seria preciso avaliar com várias pessoas.
+
 ## Rodar no computador
 
 Requer Node.js 20+.

@@ -67,7 +67,7 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
     dislikedBooks = [],
     rankBy = 'twins',
     center = false, // notas centradas na média de cada leitor (piorou na avaliação: ver README)
-    recency = true, // leituras recentes pesam mais
+    recency = false, // leituras recentes pesam mais (piorou um pouco na avaliação: desligado)
     useWishlist = true, // livros do 'Quero ler' podem ser recomendados
     diversity = true, // séries (1 volume) e no máximo 2 por autor
   } = opts;
