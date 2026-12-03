@@ -66,13 +66,15 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
     limit = 24,
     dislikedBooks = [],
     rankBy = 'twins',
-    center = true, // notas centradas na média de cada leitor
+    center = false, // notas centradas na média de cada leitor (piorou na avaliação: ver README)
+    recency = true, // leituras recentes pesam mais
     useWishlist = true, // livros do 'Quero ler' podem ser recomendados
     diversity = true, // séries (1 volume) e no máximo 2 por autor
   } = opts;
 
   // --------------------------------------------------------------------------
   // 1. Sua estante
+  const rw = (b) => (recency ? recencyWeight(b) : 1);
   onProgress('Lendo sua estante no Skoob…', 3);
   const [user, myBooks] = await Promise.all([source.getUser(userId), source.getBookcase(userId)]);
   if (!myBooks.length) throw new Error('Não encontrei livros na estante desse perfil.');
@@ -80,7 +82,7 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
   const myRating = new Map(); // bookId -> { r, w } nota efetiva e peso de recência
   for (const b of myBooks) {
     const r = effRating(b);
-    if (r > 0) myRating.set(b.bookId, { r, w: recencyWeight(b) });
+    if (r > 0) myRating.set(b.bookId, { r, w: rw(b) });
   }
   for (const d of dislikedBooks) myRating.set(d.bookId, { r: 1, w: 1 }); // "não curti" = nota 1
   const myMean = shrunkMean([...myRating.values()].map((x) => x.r));
@@ -93,7 +95,7 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
 
   const liked = myBooks
     .filter((b) => b.rating >= minRating)
-    .sort((a, b) => b.rating - a.rating || recencyWeight(b) - recencyWeight(a))
+    .sort((a, b) => b.rating - a.rating || rw(b) - rw(a))
     .slice(0, maxSeedBooks);
   if (!liked.length) {
     throw new Error(`Nenhum livro com nota ≥ ${String(minRating).replace('.', ',')} na estante. Avalie alguns livros no Skoob e tente de novo.`);
@@ -228,7 +230,7 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
 
   const genreStats = new Map();
   for (const b of profileBooks) {
-    const w = recencyWeight(b);
+    const w = rw(b);
     for (const g of info.get(b.bookId)?.genres || []) {
       if (GENERIC_GENRES.has(g)) continue;
       const s = genreStats.get(g) || { sum: 0, n: 0 };

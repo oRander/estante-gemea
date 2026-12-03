@@ -17,7 +17,8 @@ const VARIANTS = [
   { id: 'popular', name: 'Linha de base: mais amados pelos gêmeos', run: (s, u, o, p) => v2.recommend(s, u, { ...o, rankBy: 'popular' }, p) },
   { id: 'v1', name: 'Algoritmo anterior (v1)', run: (s, u, o, p) => v1.recommend(s, u, o, p) },
   { id: 'v2', name: 'Algoritmo novo (v2)', run: (s, u, o, p) => v2.recommend(s, u, o, p) },
-  { id: 'v2-sem-centro', name: 'v2 sem notas centradas', run: (s, u, o, p) => v2.recommend(s, u, { ...o, center: false }, p) },
+  { id: 'v2-com-centro', name: 'v2 com notas centradas', run: (s, u, o, p) => v2.recommend(s, u, { ...o, center: true }, p) },
+  { id: 'v2-sem-recencia', name: 'v2 sem peso de leitura recente', run: (s, u, o, p) => v2.recommend(s, u, { ...o, recency: false }, p) },
   { id: 'v2-sem-quero-ler', name: 'v2 sem lista Quero ler', run: (s, u, o, p) => v2.recommend(s, u, { ...o, useWishlist: false }, p) },
   { id: 'v2-sem-series', name: 'v2 sem séries/limite por autor', run: (s, u, o, p) => v2.recommend(s, u, { ...o, diversity: false }, p) },
 ];
