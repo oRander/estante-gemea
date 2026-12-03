@@ -105,9 +105,10 @@ function rateLimit({ windowMs, max, message }) {
 const authLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 20, message: 'Muitas tentativas de login. Espere alguns minutos.' });
 const recLimit = rateLimit({ windowMs: 60 * 60 * 1000, max: 12, message: 'Muitas buscas em pouco tempo. Tente de novo daqui a pouco.' });
 
-const wrap = (fn) => (req, res) =>
+const wrap = (fn, etapa) => (req, res) =>
   fn(req, res).catch((e) => {
     console.error(e.message);
+    if (etapa) stat('login_falhou', { etapa, v: visitorId(req), motivo: e.message.slice(0, 60) });
     res.status(e instanceof skoob.SkoobError ? 400 : 502).json({ error: e instanceof skoob.SkoobError ? e.message : 'Não consegui falar com o Skoob agora. Tente de novo.' });
   });
 const validEmail = (e) => typeof e === 'string' && e.length < 200 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
@@ -128,7 +129,7 @@ app.post('/api/auth/check-email', authLimit, wrap(async (req, res) => {
   const { email } = req.body || {};
   if (!validEmail(email)) return res.status(400).json({ error: 'Digite um e-mail válido.' });
   res.json({ exists: DEMO ? true : await skoob.auth.emailExists(email.trim()) });
-}));
+}, "email"));
 
 app.post('/api/auth/password', authLimit, wrap(async (req, res) => {
   const { email, password } = req.body || {};
@@ -142,14 +143,14 @@ app.post('/api/auth/password', authLimit, wrap(async (req, res) => {
   stat('login', { m: 'senha', u: anon(user.id) });
   startSession(req, res, token, user);
   res.json({ user });
-}));
+}, "senha"));
 
 app.post('/api/auth/email-link', authLimit, wrap(async (req, res) => {
   const { email } = req.body || {};
   if (!validEmail(email)) return res.status(400).json({ error: 'Digite um e-mail válido.' });
   if (!DEMO) await skoob.auth.requestEmailLink(email.trim());
   res.json({ sent: true });
-}));
+}, "pedir_link"));
 
 app.post('/api/auth/email-token', authLimit, wrap(async (req, res) => {
   const { link } = req.body || {};
@@ -163,7 +164,7 @@ app.post('/api/auth/email-token', authLimit, wrap(async (req, res) => {
   stat('login', { m: 'link', u: anon(user.id) });
   startSession(req, res, token, user);
   res.json({ user });
-}));
+}, "link"));
 
 app.post('/api/auth/logout', (req, res) => {
   endSession(req, res);

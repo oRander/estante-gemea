@@ -263,9 +263,17 @@ const auth = {
     if (!code && /^https?:/i.test(s)) code = await followRedirects(s); // link de rastreamento do e-mail
     if (!code && !/^https?:/i.test(s)) code = s; // sem URL: aceita o código puro
     if (!code) console.log('[login] link sem código. Formato:', describeLink(s));
-    if (!code) throw new SkoobError('Não encontrei o código de acesso nesse link. Cole o link completo do e-mail do Skoob.');
+    if (!code) {
+      throw new SkoobError(
+        'Não encontrei o código de acesso nesse link. Copie o endereço do botão de entrar do e-mail do Skoob (botão direito → Copiar endereço do link), sem clicar nele.'
+      );
+    }
     const r = await authCall('/v2/user/signin', { method: 'POST', body: { token: code } });
-    if (!r.data?.token) throw new SkoobError('Link inválido ou expirado. Peça um novo.');
+    if (!r.data?.token) {
+      throw new SkoobError(
+        'Esse link já foi usado ou expirou. Isso costuma acontecer quando o botão do e-mail é clicado antes de copiar. Peça um novo link e copie o endereço do botão sem clicar.'
+      );
+    }
     return r.data.token;
   },
 

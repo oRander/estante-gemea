@@ -168,26 +168,65 @@
         <button class="btn btn-block" type="submit">Continuar</button>
       </form>
 
+      <!-- como a pessoa entra no Skoob? -->
+      <div class="step" data-step="method" hidden>
+        <h2>Como você entra no Skoob?</h2>
+        <p class="muted">Conta <b data-email></b> · <button type="button" class="btn-link" data-goto="email">trocar</button></p>
+        <button type="button" class="choice" data-send-link>
+          <span class="choice-icons"><span class="ic fb">f</span><span class="ic gg">G</span><span class="ic ap"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="#fff" d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.9-.8-3.1-.8-1.6 0-3 .9-3.9 2.3-1.7 2.9-.4 7.2 1.2 9.6.8 1.2 1.7 2.4 3 2.4 1.2 0 1.6-.8 3.1-.8 1.4 0 1.8.8 3.1.8 1.3 0 2.1-1.2 2.9-2.3.9-1.3 1.3-2.6 1.3-2.7 0 0-2.6-1-2.7-4.1zM14.2 5.6c.6-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.4-.6.7-1.1 1.8-1 2.9 1.1.1 2.2-.6 2.8-1.3z"/></svg></span></span>
+          <span><b>Com Facebook, Google ou Apple</b><small>ou não sei minha senha. O Skoob manda um link de acesso para o seu e-mail.</small></span>
+        </button>
+        <button type="button" class="choice" data-goto="password">
+          <span class="choice-icons"><span class="ic key">🔑</span></span>
+          <span><b>Com e-mail e senha</b><small>Digite a mesma senha que você usa no Skoob.</small></span>
+        </button>
+      </div>
+
       <form class="step" data-step="password" hidden>
         <h2>Senha do Skoob</h2>
         <p class="muted">Entrando como <b data-email></b> · <button type="button" class="btn-link" data-goto="email">trocar</button></p>
         <label class="field">Senha<input type="password" name="password" required autocomplete="current-password" /></label>
         <button class="btn btn-block" type="submit">Entrar</button>
-        <div class="or"><span>ou</span></div>
-        <button type="button" class="btn btn-gray btn-block" data-send-link>Entro com Facebook, Google ou Apple: receber link por e-mail</button>
+        <p class="muted small center" style="margin-top:14px">Entra no Skoob pelo Facebook, Google ou Apple? Você não tem senha no Skoob.
+          <button type="button" class="btn-link" data-send-link>Receber link por e-mail</button></p>
       </form>
 
       <form class="step" data-step="link" hidden>
-        <h2>Confira seu e-mail</h2>
-        <p class="muted">O Skoob enviou um link de acesso para <b data-email></b>.</p>
-        <ol class="howto">
+        <h2>Agora é só copiar o link do e-mail</h2>
+        <p class="muted">O Skoob mandou um e-mail para <b data-email></b> (olhe também o spam e a aba Promoções).</p>
+
+        <div class="mail-mock" aria-hidden="true">
+          <div class="mail-from"><span class="mail-av">s</span><span><b>Skoob</b><small>Seu link de acesso</small></span></div>
+          <div class="mail-btn-wrap">
+            <span class="mail-btn">Entrar no Skoob</span>
+            <span class="mail-menu"><span>Abrir link</span><span class="hl">Copiar endereço do link</span></span>
+          </div>
+          <p class="mail-warn">✕ <b>Não clique</b> no botão: isso gasta o link.</p>
+        </div>
+
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab on" data-tab="pc">No computador</button>
+          <button type="button" class="tab" data-tab="cel">No celular</button>
+        </div>
+        <ol class="howto" data-pane="pc">
           <li>Abra o e-mail do Skoob.</li>
-          <li>Clique com o <b>botão direito</b> no botão de entrar e escolha <b>Copiar endereço do link</b>. Não clique no botão em si.</li>
-          <li>Cole aqui:</li>
+          <li>Clique com o <b>botão direito</b> no botão de entrar.</li>
+          <li>Escolha <b>Copiar endereço do link</b> e cole abaixo.</li>
         </ol>
-        <label class="field">Link do e-mail<input name="link" required autocomplete="off" placeholder="https://…" /></label>
+        <ol class="howto" data-pane="cel" hidden>
+          <li>Abra o e-mail do Skoob no app de e-mail.</li>
+          <li><b>Toque e segure</b> o botão de entrar (sem soltar rápido).</li>
+          <li>Escolha <b>Copiar link</b>, volte aqui e toque em <b>Colar</b>.</li>
+        </ol>
+
+        <label class="field">Link do e-mail
+          <span class="paste-row">
+            <input name="link" required autocomplete="off" placeholder="https://…" />
+            <button type="button" class="btn btn-gray" id="pasteBtn">Colar</button>
+          </span>
+        </label>
         <button class="btn btn-block" type="submit">Entrar</button>
-        <p class="muted small center"><button type="button" class="btn-link" data-send-link>Reenviar link</button> · <button type="button" class="btn-link" data-goto="email">outro e-mail</button></p>
+        <p class="muted small center" style="margin-top:12px"><button type="button" class="btn-link" data-send-link>Pedir um novo link</button> · <button type="button" class="btn-link" data-goto="email">outro e-mail</button></p>
       </form>
 
       <p class="alert small" id="loginError" role="alert" hidden></p>

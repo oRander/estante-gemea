@@ -84,8 +84,8 @@ $('[data-step="email"]').addEventListener('submit', (e) => {
   busy(e.target, async () => {
     loginEmail = e.target.email.value.trim();
     const { exists } = await api('/api/auth/check-email', { email: loginEmail });
-    if (!exists) throw new Error('Não achamos uma conta no Skoob com esse e-mail. Confira se digitou certo.');
-    showStep('password');
+    if (!exists) throw new Error('Não achamos uma conta no Skoob com esse e-mail. Confira se digitou certo. Se você entra pelo Facebook, use o e-mail da sua conta do Facebook.');
+    showStep('method');
   });
 });
 
@@ -102,6 +102,7 @@ $('[data-step="password"]').addEventListener('submit', (e) => {
 $$('[data-send-link]', modal).forEach((b) =>
   b.addEventListener('click', async () => {
     b.disabled = true;
+    b.classList.add('sending');
     loginError('');
     try {
       await api('/api/auth/email-link', { email: loginEmail });
@@ -112,18 +113,64 @@ $$('[data-send-link]', modal).forEach((b) =>
       loginError(err.message);
     } finally {
       b.disabled = false;
+      b.classList.remove('sending');
     }
   })
 );
 
-$('[data-step="link"]').addEventListener('submit', (e) => {
-  e.preventDefault();
-  busy(e.target, async () => {
-    const { user } = await api('/api/auth/email-token', { link: e.target.link.value });
-    e.target.link.value = '';
+// abas computador / celular (abre na certa conforme o aparelho)
+function showTab(name) {
+  $$('.tab', modal).forEach((t) => t.classList.toggle('on', t.dataset.tab === name));
+  $$('[data-pane]', modal).forEach((p) => (p.hidden = p.dataset.pane !== name));
+}
+$$('.tab', modal).forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab)));
+if (matchMedia('(pointer: coarse)').matches) showTab('cel');
+
+// Confere o que foi colado antes de mandar, com uma explicação para cada engano comum
+function linkProblem(s) {
+  s = s.trim();
+  if (!s) return 'Cole o link que o Skoob mandou por e-mail.';
+  if (/^[^\s@]+@[^\s@]+$/.test(s)) return 'Isso é um e-mail. Aqui vai o link do botão de entrar que está dentro do e-mail do Skoob.';
+  if (/skoob\.com\.br\/(pt\/)?(profile|usuario|user)\//i.test(s)) {
+    return 'Esse é o link de um perfil do Skoob, não o link de acesso. Abra o e-mail que o Skoob mandou e copie o link do botão de entrar.';
+  }
+  if (/^(https?:\/\/)?(www\.)?skoob\.com\.br\/?(pt|en|es)?\/?(login|auth)?\/?$/i.test(s)) {
+    return 'Esse é o endereço do site do Skoob: parece que o botão do e-mail foi clicado, e isso gasta o link. Peça um novo link e, dessa vez, copie o endereço do botão sem clicar nele.';
+  }
+  return '';
+}
+
+async function submitLink(form) {
+  const value = form.link.value;
+  const problem = linkProblem(value);
+  if (problem) return loginError(problem);
+  await busy(form, async () => {
+    const { user } = await api('/api/auth/email-token', { link: value });
+    form.link.value = '';
     closeLogin();
     setUser(user);
   });
+}
+
+const linkForm = $('[data-step="link"]');
+linkForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  submitLink(e.target);
+});
+// colou um link que parece certo? entra sozinho
+linkForm.link.addEventListener('paste', () => setTimeout(() => {
+  if (/^https?:\/\//i.test(linkForm.link.value.trim()) && !linkProblem(linkForm.link.value)) submitLink(linkForm);
+}, 50));
+
+$('#pasteBtn').addEventListener('click', async () => {
+  try {
+    const text = await navigator.clipboard.readText();
+    linkForm.link.value = text.trim();
+    if (text.trim()) submitLink(linkForm);
+  } catch {
+    linkForm.link.focus();
+    loginError('Não consegui ler a área de transferência. Toque e segure no campo e escolha “Colar”.');
+  }
 });
 
 // ================= recomendação =================
