@@ -41,6 +41,15 @@ const MAX_AGE = 1000 * 60 * 60 * 24 * 7; // 7 dias
 if (!process.env.SESSION_SECRET && !DEMO) console.warn('[aviso] SESSION_SECRET não definido: sessões serão perdidas ao reiniciar.');
 const KEY = crypto.createHash('sha256').update(process.env.SESSION_SECRET || crypto.randomBytes(32)).digest();
 
+// ---------------------------------------------------------------------------
+// Estatísticas anônimas: uma linha "[stats] {...}" no log para cada evento.
+// Nada de nome, e-mail ou IP: só um código embaralhado (HMAC com a chave
+// secreta), que não dá para reverter. O visitante muda de código a cada dia.
+// ---------------------------------------------------------------------------
+const anon = (v) => crypto.createHmac('sha256', KEY).update(String(v)).digest('hex').slice(0, 8);
+const stat = (e, data = {}) => console.log('[stats] ' + JSON.stringify({ e, ...data }));
+const visitorId = (req) => anon(`${req.ip}|${req.get('user-agent') || ''}|${new Date().toISOString().slice(0, 10)}`);
+
 function seal(obj) {
   const iv = crypto.randomBytes(12);
   const c = crypto.createCipheriv('aes-256-gcm', KEY, iv);
@@ -111,6 +120,7 @@ app.get('/api/config', (_req, res) => res.json({ demo: DEMO }));
 
 app.get('/api/me', (req, res) => {
   const s = readSession(req);
+  stat('visita', { v: visitorId(req), ...(s ? { u: anon(s.user.id) } : {}) }); // a página chama /api/me a cada abertura
   s ? res.json({ user: s.user }) : res.status(401).json({ user: null });
 });
 
@@ -129,6 +139,7 @@ app.post('/api/auth/password', authLimit, wrap(async (req, res) => {
     token = await skoob.auth.loginWithPassword(email.trim(), password); // a senha vai direto ao Skoob e não é guardada
     user = await skoob.auth.me(token);
   }
+  stat('login', { m: 'senha', u: anon(user.id) });
   startSession(req, res, token, user);
   res.json({ user });
 }));
@@ -149,6 +160,7 @@ app.post('/api/auth/email-token', authLimit, wrap(async (req, res) => {
     token = await skoob.auth.loginWithEmailLink(link);
     user = await skoob.auth.me(token);
   }
+  stat('login', { m: 'link', u: anon(user.id) });
   startSession(req, res, token, user);
   res.json({ user });
 }));
@@ -229,12 +241,23 @@ app.post('/api/recommend', recLimit, async (req, res) => {
 
   // mantém a conexão viva enquanto o servidor trabalha
   const ping = setInterval(() => res.write('\n'), 15000);
+  const started = Date.now();
+  const u = anon(session.user.id);
   try {
     const source = DEMO ? demo : skoob.createSkoobClient(session.token);
     const result = await recommend(source, userId, opts, (message, pct) => !closed && send('progress', { message, pct }));
     send('done', { result });
+    stat('recomendacao', {
+      u,
+      outroPerfil: userId !== session.user.id,
+      s: Math.round((Date.now() - started) / 1000),
+      recs: result.recommendations.length,
+      gemeos: result.twins.length,
+      naoCurti: opts.dislikedBooks.length,
+    });
   } catch (e) {
     console.error(e.message);
+    stat('recomendacao_falhou', { u, motivo: e.message.slice(0, 80) });
     const expired = /token|sessão/i.test(e.message); // o navegador chama /api/auth/logout ao receber code "auth"
     send('fail', {
       message: e instanceof skoob.SkoobError || !/HTTP|fetch/i.test(e.message) ? e.message : `Erro ao consultar o Skoob: ${e.message}`,
