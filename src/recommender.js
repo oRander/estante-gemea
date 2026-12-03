@@ -1,19 +1,24 @@
-// Recomendação por "leitores gêmeos" (filtragem colaborativa) + ajustes de gosto.
+// Recomendação por "leitores gêmeos" (filtragem colaborativa) — versão 2.
 //
-// 1. Pega os livros que você avaliou bem (favoritos) e os que você avaliou mal
-//    (ou marcou "não curti" aqui na plataforma).
-// 2. Nos seus favoritos, encontra quem deu nota PARECIDA com a sua (candidatos a gêmeo).
-// 3. Lê a estante de cada candidato e compara com a SUA estante inteira:
-//    concordar soma, discordar subtrai — e amar um livro que você detestou pesa muito.
-//    Quem não se parece de verdade com você é descartado.
-// 4. Junta o que os gêmeos amaram e você não leu, e ajusta a pontuação por:
-//    - perfil de gêneros (gêneros que você costuma avaliar bem/mal);
-//    - autores que você já avaliou mal;
-//    - popularidade (livro "modinha" que aparece em toda estante vale menos).
+// 1. Lê sua estante: favoritos, livros que você avaliou mal, abandonou ou marcou
+//    "não curti", sua lista "Quero ler" e quando você leu cada livro.
+// 2. Nos seus favoritos, encontra quem deu nota parecida (candidatos a gêmeo).
+// 3. Compara a estante de cada candidato com a sua, com as notas CENTRADAS na média
+//    de cada pessoa (um 5 de quem dá 5 para tudo vale menos que um 5 de quem é
+//    exigente). Notas recentes pesam mais. Quem não se parece com você sai.
+// 4. Pontua os livros que os gêmeos avaliaram ACIMA da própria média.
+// 5. Ajusta por gênero, autor, popularidade e lista "Quero ler", e organiza séries
+//    (só o próximo volume a ler) e variedade (no máximo 2 por autor).
+//
+// opts.rankBy = 'popular' gera a linha de base da avaliação (só conta os gêmeos).
 
-// Gêneros genéricos demais para dizer algo sobre gosto
+const { parseSeries, normalizeText } = require('./series');
+
 const GENERIC_GENRES = new Set(['Literatura Estrangeira', 'Literatura Brasileira', 'Ficção', 'Não-ficção', 'Nacional', 'Estrangeiro']);
 const DISLIKE_MAX = 2.5; // nota até 2,5 = não gostou
+const ABANDONED_RATING = 1.5; // abandonado sem nota vale como 1,5
+const OWNED_STATUS = new Set(['read', 'reading', 'rereading', 'abandoned']);
+const MAX_PER_AUTHOR = 2;
 
 async function mapLimit(items, limit, fn) {
   const out = new Array(items.length);
@@ -32,41 +37,87 @@ async function mapLimit(items, limit, fn) {
   return out;
 }
 
+/** Peso pela data de leitura: gosto recente vale mais. */
+function recencyWeight(book, now = Date.now()) {
+  if (!book.finishedAt) return 0.7;
+  const years = (now - new Date(book.finishedAt).getTime()) / (365.25 * 24 * 3600 * 1000);
+  if (!(years >= 0)) return 0.7;
+  return years <= 2 ? 1 : years <= 5 ? 0.75 : 0.55;
+}
+
+/** Nota "efetiva": abandonado sem nota conta como nota baixa. */
+const effRating = (b) => (b.rating > 0 ? b.rating : b.status === 'abandoned' ? ABANDONED_RATING : 0);
+
+/** Média encolhida para 3,5 (quem tem poucas notas fica perto da média geral). */
+function shrunkMean(ratings, prior = 3.5, k = 2) {
+  const sum = ratings.reduce((a, b) => a + b, 0);
+  return (sum + prior * k) / (ratings.length + k);
+}
+
+const normAuthor = (a) => normalizeText(a).replace(/ /g, '');
+
 async function recommend(source, userId, opts = {}, onProgress = () => {}) {
   const {
     minRating = 4,
     tolerance = 0.5,
     maxSeedBooks = 12,
-    maxCandidates = 40, // candidatos a gêmeo cuja estante será lida
-    maxNeighbors = 30, // gêmeos usados no fim
+    maxCandidates = 40,
+    maxNeighbors = 30,
     limit = 24,
-    dislikedBooks = [], // [{ bookId, editionId, title, author }] marcados "não curti" na plataforma
+    dislikedBooks = [],
+    rankBy = 'twins',
   } = opts;
 
   // --------------------------------------------------------------------------
+  // 1. Sua estante
   onProgress('Lendo sua estante no Skoob…', 3);
   const [user, myBooks] = await Promise.all([source.getUser(userId), source.getBookcase(userId)]);
   if (!myBooks.length) throw new Error('Não encontrei livros na estante desse perfil.');
 
-  const owned = new Set(myBooks.map((b) => b.bookId));
-  const myRating = new Map(myBooks.filter((b) => b.rating > 0).map((b) => [b.bookId, b.rating]));
-  for (const d of dislikedBooks) myRating.set(d.bookId, 1); // "não curti" vale como nota 1
+  const myRating = new Map(); // bookId -> { r, w } nota efetiva e peso de recência
+  for (const b of myBooks) {
+    const r = effRating(b);
+    if (r > 0) myRating.set(b.bookId, { r, w: recencyWeight(b) });
+  }
+  for (const d of dislikedBooks) myRating.set(d.bookId, { r: 1, w: 1 }); // "não curti" = nota 1
+  const myMean = shrunkMean([...myRating.values()].map((x) => x.r));
+
+  // "já tenho": lidos, lendo, relendo, abandonados ou avaliados. "Quero ler" pode ser recomendado.
+  const owned = new Set(myBooks.filter((b) => OWNED_STATUS.has(b.status) || b.rating > 0 || (!b.status && b.bookId)).map((b) => b.bookId));
+  const wishlist = new Set(myBooks.filter((b) => b.status === 'want_to_read' && !(b.rating > 0)).map((b) => b.bookId));
+  for (const id of wishlist) owned.delete(id);
   const dislikedIds = new Set(dislikedBooks.map((d) => d.bookId));
 
   const liked = myBooks
     .filter((b) => b.rating >= minRating)
-    .sort((a, b) => b.rating - a.rating)
+    .sort((a, b) => b.rating - a.rating || recencyWeight(b) - recencyWeight(a))
     .slice(0, maxSeedBooks);
   if (!liked.length) {
     throw new Error(`Nenhum livro com nota ≥ ${String(minRating).replace('.', ',')} na estante. Avalie alguns livros no Skoob e tente de novo.`);
   }
   const disliked = [
-    ...myBooks.filter((b) => b.rating > 0 && b.rating <= DISLIKE_MAX),
+    ...myBooks.filter((b) => effRating(b) > 0 && effRating(b) <= DISLIKE_MAX).map((b) => ({ ...b, rating: effRating(b) })),
     ...dislikedBooks.map((d) => ({ ...d, rating: 1 })),
   ];
 
+  // séries que você já começou (e as que você não curtiu)
+  const mySeries = new Map(); // key -> { read:Set<n>, bad }
+  for (const b of myBooks) {
+    const s = parseSeries(b.title);
+    if (!s || !(OWNED_STATUS.has(b.status) || b.rating > 0)) continue;
+    const e = mySeries.get(s.key) || { read: new Set(), bad: false, name: s.name };
+    e.read.add(s.n);
+    const r = effRating(b);
+    if (r > 0 && r <= DISLIKE_MAX) e.bad = true;
+    mySeries.set(s.key, e);
+  }
+  for (const d of dislikedBooks) {
+    const s = parseSeries(d.title);
+    if (s) mySeries.set(s.key, { ...(mySeries.get(s.key) || { read: new Set(), name: s.name }), bad: true });
+  }
+
   // --------------------------------------------------------------------------
-  // Passo 2: candidatos a gêmeo (deram nota parecida nos seus favoritos)
+  // 2. Candidatos a gêmeo
   const neighbors = new Map();
   let done = 0;
   await mapLimit(liked, 3, async (book) => {
@@ -90,7 +141,7 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
   if (!pool.length) throw new Error('Não encontrei outros leitores que deram notas parecidas aos seus livros favoritos.');
 
   // --------------------------------------------------------------------------
-  // Passo 3: lê a estante de cada candidato e mede a semelhança REAL com você
+  // 3. Semelhança real, com notas centradas na média de cada um
   done = 0;
   let failed = 0;
   await mapLimit(pool, 3, async (n) => {
@@ -100,17 +151,23 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
       failed++;
     }
     if (n.shelf) {
+      const theirRatings = n.shelf.map(effRating).filter((r) => r > 0);
+      n.mean = shrunkMean(theirRatings);
       let sum = 0;
+      let wsum = 0;
       let common = 0;
       for (const b of n.shelf) {
         const mine = myRating.get(b.bookId);
-        if (!mine || !b.rating) continue;
+        const theirs = effRating(b);
+        if (!mine || !theirs) continue;
         common++;
-        if (mine <= DISLIKE_MAX && b.rating >= 4) sum -= 1.5; // amou o que você detestou: péssimo sinal
-        else if (mine >= 4 && b.rating <= DISLIKE_MAX) sum -= 1; // detestou o que você amou
-        else sum += 1 - Math.abs(mine - b.rating) / 2; // mesma nota = +1 · 2 estrelas de diferença = 0
+        const w = mine.w;
+        if (mine.r <= DISLIKE_MAX && theirs >= 4) sum -= 1.5 * w; // amou o que você detestou
+        else if (mine.r >= 4 && theirs <= DISLIKE_MAX) sum -= 1 * w; // detestou o que você amou
+        else sum += (1 - Math.abs(mine.r - myMean - (theirs - n.mean)) / 2) * w; // desvios da média parecidos
+        wsum += w;
       }
-      n.similarity = (sum + 0.5 * 3) / (common + 3); // "encolhe" para 0,5 quando há poucos livros em comum
+      n.similarity = (sum + 0.5 * 3) / (wsum + 3);
       n.common = common;
       n.shelfSize = n.shelf.length;
     }
@@ -126,26 +183,37 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
   if (!twinsAll.length) throw new Error('Os leitores encontrados não se parecem o bastante com você. Tente aceitar uma diferença de nota maior em “Opções”.');
 
   // --------------------------------------------------------------------------
-  // Passo 4: o que os gêmeos amaram
+  // 4. O que os gêmeos avaliaram acima da própria média
   const candidates = new Map();
   for (const n of twinsAll) {
     for (const b of n.shelf) {
-      if (owned.has(b.bookId) || dislikedIds.has(b.bookId) || b.rating < minRating) continue;
-      n.loved.add(b.bookId);
+      const r = effRating(b);
+      if (!r || owned.has(b.bookId) || dislikedIds.has(b.bookId)) continue;
+      const dev = r - n.mean;
       const c = candidates.get(b.bookId) || { book: b, score: 0, fans: 0, ratingSum: 0, because: new Map(), fanIds: [] };
-      c.score += (n.weight * (b.rating - 3)) / 2; // 4★ → 0,5 · 5★ → 1
-      c.fans += 1;
-      c.ratingSum += b.rating;
-      c.fanIds.push(n.userId);
-      n.agreements.forEach((a) => c.because.set(a.title, (c.because.get(a.title) || 0) + 1));
+      c.score += n.weight * dev; // abaixo da média da pessoa também conta (negativo)
+      if (r >= minRating && dev > 0) {
+        n.loved.add(b.bookId);
+        c.fans += 1;
+        c.ratingSum += r;
+        c.fanIds.push(n.userId);
+        n.agreements.forEach((a) => c.because.set(a.title, (c.because.get(a.title) || 0) + 1));
+      }
       candidates.set(b.bookId, c);
     }
   }
   const minFans = twinsAll.length >= 5 ? 2 : 1;
-  let ranked = [...candidates.values()].filter((c) => c.fans >= minFans).sort((a, b) => b.score - a.score).slice(0, limit * 2 + 10);
+  let ranked = [...candidates.values()].filter((c) => c.fans >= minFans && (rankBy === 'popular' || c.score > 0));
+
+  if (rankBy === 'popular') {
+    // linha de base: só quantos gêmeos amaram, sem pesos nem ajustes
+    ranked.sort((a, b) => b.fans - a.fans || b.ratingSum - a.ratingSum);
+    return { user, recommendations: ranked.slice(0, limit).map((c) => ({ ...c.book, fans: c.fans })) };
+  }
+  ranked = ranked.sort((a, b) => b.score - a.score).slice(0, limit * 3 + 10);
 
   // --------------------------------------------------------------------------
-  // Passo 5: perfil de gêneros + autores + popularidade
+  // 5. Gêneros, autores, popularidade, "Quero ler"
   const profileBooks = [...liked, ...disliked.slice(0, 15)];
   const toFetch = [...profileBooks, ...ranked.map((c) => c.book)];
   const info = new Map();
@@ -155,19 +223,20 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
     onProgress(`Analisando gêneros e ajustando ao seu gosto… (${++done}/${toFetch.length})`, 75 + Math.round((done / toFetch.length) * 23));
   });
 
-  const genreStats = new Map(); // gênero -> { sum, n }
+  const genreStats = new Map();
   for (const b of profileBooks) {
+    const w = recencyWeight(b);
     for (const g of info.get(b.bookId)?.genres || []) {
       if (GENERIC_GENRES.has(g)) continue;
       const s = genreStats.get(g) || { sum: 0, n: 0 };
-      s.sum += (b.rating - 3) / 2; // 5★ → +1 · 1★ → −1
-      s.n++;
+      s.sum += ((b.rating - 3) / 2) * w;
+      s.n += w;
       genreStats.set(g, s);
     }
   }
   const genrePref = (g) => {
     const s = genreStats.get(g);
-    return s ? s.sum / (s.n + 1) : 0; // −1 (evita) … +1 (ama)
+    return s ? s.sum / (s.n + 1) : 0;
   };
   const badAuthors = new Set(disliked.map((b) => normAuthor(b.author)).filter(Boolean));
 
@@ -180,27 +249,83 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
     c.skoobAvg = bi.avgRating;
     const prefs = c.genres.map(genrePref).filter((p) => p !== 0);
     c.genreFit = prefs.length ? prefs.reduce((a, b) => a + b, 0) / prefs.length : 0;
-    // gênero: −1 → ×0,35 · 0 → ×1 · +1 → ×1,4
     let factor = c.genreFit >= 0 ? 1 + 0.4 * c.genreFit : 1 + 0.65 * c.genreFit;
     if (badAuthors.has(normAuthor(c.book.author))) factor *= 0.3;
-    // "modinha": muito mais lido que a mediana dos candidatos perde um pouco
     const readers = bi.readers || medianReaders;
     factor *= 1 / (1 + 0.35 * Math.max(0, Math.log10(readers / medianReaders)));
+    c.onWishlist = wishlist.has(c.book.bookId);
+    if (c.onWishlist) factor *= 1.2;
     c.finalScore = c.score * factor;
+    c.series = parseSeries(c.book.title);
   }
-  ranked = ranked.sort((a, b) => b.finalScore - a.finalScore).slice(0, limit);
 
-  const recs = ranked.map((c, _i, arr) => ({
+  // --------------------------------------------------------------------------
+  // 6. Séries: um volume por série — o próximo que você deve ler
+  const bySeries = new Map();
+  const solo = [];
+  for (const c of ranked) {
+    if (!c.series) {
+      solo.push(c);
+      continue;
+    }
+    const mine = mySeries.get(c.series.key);
+    if (mine?.bad) continue; // série que você não curtiu
+    if (mine?.read.has(c.series.n)) continue;
+    const list = bySeries.get(c.series.key) || [];
+    list.push(c);
+    bySeries.set(c.series.key, list);
+  }
+  for (const [key, list] of bySeries) {
+    const mine = mySeries.get(key);
+    list.sort((a, b) => a.series.n - b.series.n);
+    const rep = list[0]; // menor volume ainda não lido
+    let next = 1;
+    if (mine) while (mine.read.has(next)) next++;
+    rep.finalScore = Math.max(...list.map((c) => c.finalScore)) + 0.25 * list.slice(1).reduce((a, c) => a + Math.max(0, c.finalScore), 0);
+    rep.fans = Math.max(...list.map((c) => c.fans));
+    rep.seriesNote = mine
+      ? rep.series.n === next
+        ? `Próximo da série ${rep.series.name} (você leu até o #${next - 1})`
+        : `Série ${rep.series.name}: antes deste, leia o #${next}`
+      : rep.series.n > 1
+        ? `Série ${rep.series.name}: comece pelo volume 1`
+        : list.length > 1
+          ? `Série ${rep.series.name}: seus gêmeos amaram ${list.length} volumes`
+          : null;
+    solo.push(rep);
+  }
+
+  // --------------------------------------------------------------------------
+  // 7. Variedade: no máximo MAX_PER_AUTHOR por autor
+  solo.sort((a, b) => b.finalScore - a.finalScore);
+  const perAuthor = new Map();
+  const final = [];
+  for (const c of solo) {
+    const a = normAuthor(c.book.author);
+    if (a) {
+      const k = perAuthor.get(a) || 0;
+      if (k >= MAX_PER_AUTHOR) continue;
+      perAuthor.set(a, k + 1);
+    }
+    final.push(c);
+    if (final.length >= limit) break;
+  }
+
+  const recs = final.map((c, _i, arr) => ({
     ...c.book,
     rating: undefined,
+    status: undefined,
+    finishedAt: undefined,
     score: +c.finalScore.toFixed(2),
-    match: Math.max(55, Math.round(99 * Math.sqrt(c.finalScore / arr[0].finalScore))),
+    match: Math.max(55, Math.round(99 * Math.sqrt(Math.max(0, c.finalScore) / arr[0].finalScore))),
     fans: c.fans,
-    avgRating: +(c.ratingSum / c.fans).toFixed(1),
+    avgRating: c.ratingSum ? +(c.ratingSum / Math.max(1, c.fanIds.length)).toFixed(1) : null,
     skoobAvg: c.skoobAvg,
     genres: c.genres.slice(0, 3),
     because: [...c.because].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([title]) => title),
     fanIds: c.fanIds,
+    onWishlist: c.onWishlist,
+    seriesNote: c.seriesNote || null,
   }));
 
   const twins = twinsAll.map((n) => ({
@@ -238,10 +363,6 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
     recommendations: recs,
     twins,
   };
-}
-
-function normAuthor(a) {
-  return String(a || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z ]/g, '').trim();
 }
 
 module.exports = { recommend };

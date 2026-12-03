@@ -323,8 +323,10 @@ function renderRecs() {
         <div class="author">${esc(b.author)}</div>
         <div class="rate-row">
           ${b.skoobAvg ? `<span class="badge" title="Média no Skoob">${b.skoobAvg.toFixed(1)}</span>` : ''}
-          <span><span class="stars">${starStr(b.avgRating)}</span><br>${br(b.avgRating)} dos gêmeos</span>
+          ${b.avgRating ? `<span><span class="stars">${starStr(b.avgRating)}</span><br>${br(b.avgRating)} dos gêmeos</span>` : ''}
         </div>
+        ${b.onWishlist ? '<p class="flag wish">★ Está na sua lista “Quero ler”</p>' : ''}
+        ${b.seriesNote ? `<p class="flag series">${esc(b.seriesNote)}</p>` : ''}
         ${b.genres?.length ? `<div class="chips">${b.genres.map((g) => `<span class="chip">${esc(g)}</span>`).join('')}</div>` : ''}
         ${b.because.length ? `<p class="why">Quem concordou com você em <i>${esc(b.because[0])}</i> amou este.</p>` : ''}
         ${fans.length ? `<div class="fans" title="${esc(fans.map((f) => f.name).join(', '))}">${fans.slice(0, 4).map(avatar).join('')}<small>${b.fans} ${b.fans === 1 ? 'gêmeo amou' : 'gêmeos amaram'}</small></div>` : ''}

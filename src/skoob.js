@@ -138,6 +138,8 @@ function normalizeShelfItem(it) {
     cover: it.cover_filename || null,
     url: `${SITE}/book/${it.edition_id ?? it.book_id}`,
     rating: Number(it.rating) || 0,
+    status: it.status || '', // read | reading | rereading | want_to_read | abandoned
+    finishedAt: it.finished_at || null,
   };
 }
 

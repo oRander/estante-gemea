@@ -271,6 +271,42 @@ app.post('/api/recommend', recLimit, async (req, res) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// Avaliação do algoritmo (POST /api/avaliar) — só sobre a estante de quem está
+// logado. Compara linha de base, v1 e v2 escondendo parte dos seus favoritos.
+// Demora alguns minutos; responde em NDJSON como /api/recommend.
+// ---------------------------------------------------------------------------
+const { evaluate } = require('./src/evaluate');
+app.post('/api/avaliar', recLimit, async (req, res) => {
+  res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' });
+  res.flushHeaders();
+  const send = (event, data) => res.write(JSON.stringify({ event, ...data }) + '\n');
+  const session = readSession(req);
+  if (!session) {
+    send('fail', { message: 'Entre com sua conta do Skoob.', code: 'auth' });
+    return res.end();
+  }
+  let closed = false;
+  res.on('close', () => (closed = true));
+  await acquireSlot((pos) => send('progress', { message: `Na fila (${pos}º)…`, pct: 0 }));
+  if (closed) return releaseSlot();
+  const ping = setInterval(() => res.write('\n'), 15000);
+  try {
+    const source = DEMO ? demo : skoob.createSkoobClient(session.token);
+    const folds = clamp(parseInt(req.body?.folds, 10) || 3, 2, 5);
+    const result = await evaluate(source, session.user.id, { folds }, (message, pct) => !closed && send('progress', { message, pct }));
+    send('done', { result });
+    stat('avaliacao', { u: anon(session.user.id), resumo: result.summary.map((r) => [r.id, r['recall@24'], r.mrr]) });
+  } catch (e) {
+    console.error(e.message);
+    send('fail', { message: e.message });
+  } finally {
+    clearInterval(ping);
+    releaseSlot();
+    res.end();
+  }
+});
+
 function clamp(v, a, b) {
   return Math.min(b, Math.max(a, v));
 }

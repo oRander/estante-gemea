@@ -1,0 +1,106 @@
+// Avaliação offline ("leave-out"): esconde parte dos livros que a pessoa AMOU,
+// roda cada versão do algoritmo como se ela nunca tivesse lido esses livros e
+// mede quantos deles voltam nas recomendações.
+//
+//   acertos@K   quantos livros escondidos aparecem no top K
+//   precisão@K  acertos / K
+//   recall@K    acertos / quantos foram escondidos
+//   MRR         1 / posição do primeiro acerto (média) — premia acertar no topo
+//
+// Cada "rodada" esconde um grupo diferente (validação cruzada em k partes).
+
+const v1 = require('./recommender-v1');
+const v2 = require('./recommender');
+const { parseSeries } = require('./series');
+
+const VARIANTS = [
+  { id: 'popular', name: 'Linha de base: mais amados pelos gêmeos', run: (s, u, o, p) => v2.recommend(s, u, { ...o, rankBy: 'popular' }, p) },
+  { id: 'v1', name: 'Algoritmo anterior (v1)', run: (s, u, o, p) => v1.recommend(s, u, o, p) },
+  { id: 'v2', name: 'Algoritmo novo (v2)', run: (s, u, o, p) => v2.recommend(s, u, o, p) },
+];
+
+function rng(seed) {
+  let s = seed >>> 0;
+  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+}
+
+async function evaluate(source, userId, { folds = 3, K = [10, 24], seed = 7 } = {}, onProgress = () => {}) {
+  const shelf = await source.getBookcase(userId);
+  const positives = shelf.filter((b) => b.rating >= 4);
+  if (positives.length < folds * 2) throw new Error('Poucos livros com nota ≥ 4 para avaliar (precisa de pelo menos 6).');
+
+  // embaralha (sempre do mesmo jeito) e divide em partes
+  const r = rng(seed);
+  const shuffled = positives.map((b) => [r(), b]).sort((a, b) => a[0] - b[0]).map(([, b]) => b);
+  const parts = Array.from({ length: folds }, (_, i) => shuffled.filter((_, j) => j % folds === i));
+
+  const results = Object.fromEntries(VARIANTS.map((v) => [v.id, { name: v.name, rounds: [] }]));
+  const total = folds * VARIANTS.length;
+  let step = 0;
+
+  for (let f = 0; f < folds; f++) {
+    const hidden = new Map(parts[f].map((b) => [b.bookId, b]));
+    const hiddenSeries = new Set(parts[f].map((b) => parseSeries(b.title)?.key).filter(Boolean));
+    // fonte que "esquece" os livros escondidos só na estante da pessoa avaliada
+    const masked = {
+      ...source,
+      getBookcase: async (id, o) => {
+        const list = await source.getBookcase(id, o);
+        return id === userId ? list.filter((b) => !hidden.has(b.bookId)) : list;
+      },
+    };
+
+    for (const v of VARIANTS) {
+      const label = `Rodada ${f + 1}/${folds} · ${v.name}`;
+      onProgress(label + '…', Math.round((step / total) * 100));
+      let recs = [];
+      let error = null;
+      try {
+        const out = await v.run(masked, userId, { limit: Math.max(...K) }, () => {});
+        recs = out.recommendations;
+      } catch (e) {
+        error = e.message;
+      }
+      step++;
+      const round = { hidden: hidden.size, error };
+      let firstHit = 0;
+      recs.forEach((b, i) => {
+        if (!firstHit && hidden.has(b.bookId)) firstHit = i + 1;
+      });
+      for (const k of K) {
+        const top = recs.slice(0, k);
+        const hits = top.filter((b) => hidden.has(b.bookId));
+        // acerto "de série": recomendou outro volume de uma série escondida
+        const seriesHits = top.filter((b) => !hidden.has(b.bookId) && hiddenSeries.has(parseSeries(b.title)?.key));
+        round[`hits@${k}`] = hits.length;
+        round[`seriesHits@${k}`] = seriesHits.length;
+        round[`precision@${k}`] = hits.length / k;
+        round[`recall@${k}`] = hits.length / hidden.size;
+        if (k === Math.max(...K)) round.hitTitles = hits.map((b) => b.title);
+      }
+      round.rr = firstHit ? 1 / firstHit : 0;
+      results[v.id].rounds.push(round);
+    }
+  }
+
+  // médias
+  const summary = VARIANTS.map((v) => {
+    const rs = results[v.id].rounds.filter((x) => !x.error);
+    const avg = (key) => (rs.length ? rs.reduce((a, x) => a + x[key], 0) / rs.length : 0);
+    const row = { id: v.id, name: v.name, rounds: rs.length, errors: results[v.id].rounds.filter((x) => x.error).map((x) => x.error) };
+    for (const k of K) {
+      row[`hits@${k}`] = rs.reduce((a, x) => a + x[`hits@${k}`], 0);
+      row[`seriesHits@${k}`] = rs.reduce((a, x) => a + x[`seriesHits@${k}`], 0);
+      row[`precision@${k}`] = +avg(`precision@${k}`).toFixed(3);
+      row[`recall@${k}`] = +avg(`recall@${k}`).toFixed(3);
+    }
+    row.mrr = +avg('rr').toFixed(3);
+    row.hitTitles = [...new Set(rs.flatMap((x) => x.hitTitles || []))];
+    return row;
+  });
+
+  onProgress('Avaliação concluída.', 100);
+  return { positives: positives.length, hiddenPerRound: parts.map((p) => p.length), folds, K, summary };
+}
+
+module.exports = { evaluate };

@@ -135,6 +135,9 @@ h1, h2, h3 { margin: 0; line-height: 1.2; }
 .book .rate-row { margin: 8px 0 6px; gap: 8px; font-size: .82rem; color: var(--contrast); }
 .book .badge { min-width: 32px; height: 26px; font-size: .88rem; border-radius: 5px; }
 .book .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.flag { margin: 0 0 6px; font-size: .78rem; font-weight: 700; border-radius: 8px; padding: 4px 8px; }
+.flag.wish { background: #ffefbf; color: #7c410b; }
+.flag.series { background: var(--primary-light); color: var(--primary-dark); }
 .book .why { font-size: .8rem; color: var(--contrast); margin: 0 0 8px; }
 .fans { display: flex; align-items: center; margin-bottom: 10px; }
 .fans .av { width: 24px; height: 24px; border-radius: 6px; border: 2px solid #fff; margin-left: -6px; font-size: .68rem; }
