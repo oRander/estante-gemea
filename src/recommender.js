@@ -66,6 +66,9 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
     limit = 24,
     dislikedBooks = [],
     rankBy = 'twins',
+    center = true, // notas centradas na média de cada leitor
+    useWishlist = true, // livros do 'Quero ler' podem ser recomendados
+    diversity = true, // séries (1 volume) e no máximo 2 por autor
   } = opts;
 
   // --------------------------------------------------------------------------
@@ -85,7 +88,7 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
   // "já tenho": lidos, lendo, relendo, abandonados ou avaliados. "Quero ler" pode ser recomendado.
   const owned = new Set(myBooks.filter((b) => OWNED_STATUS.has(b.status) || b.rating > 0 || (!b.status && b.bookId)).map((b) => b.bookId));
   const wishlist = new Set(myBooks.filter((b) => b.status === 'want_to_read' && !(b.rating > 0)).map((b) => b.bookId));
-  for (const id of wishlist) owned.delete(id);
+  if (useWishlist) for (const id of wishlist) owned.delete(id);
   const dislikedIds = new Set(dislikedBooks.map((d) => d.bookId));
 
   const liked = myBooks
@@ -152,7 +155,7 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
     }
     if (n.shelf) {
       const theirRatings = n.shelf.map(effRating).filter((r) => r > 0);
-      n.mean = shrunkMean(theirRatings);
+      n.mean = center ? shrunkMean(theirRatings) : 3;
       let sum = 0;
       let wsum = 0;
       let common = 0;
@@ -164,7 +167,7 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
         const w = mine.w;
         if (mine.r <= DISLIKE_MAX && theirs >= 4) sum -= 1.5 * w; // amou o que você detestou
         else if (mine.r >= 4 && theirs <= DISLIKE_MAX) sum -= 1 * w; // detestou o que você amou
-        else sum += (1 - Math.abs(mine.r - myMean - (theirs - n.mean)) / 2) * w; // desvios da média parecidos
+        else sum += (1 - Math.abs(center ? mine.r - myMean - (theirs - n.mean) : mine.r - theirs) / 2) * w; // desvios da média parecidos
         wsum += w;
       }
       n.similarity = (sum + 0.5 * 3) / (wsum + 3);
@@ -189,7 +192,7 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
     for (const b of n.shelf) {
       const r = effRating(b);
       if (!r || owned.has(b.bookId) || dislikedIds.has(b.bookId)) continue;
-      const dev = r - n.mean;
+      const dev = center ? r - n.mean : r >= minRating ? (r - 3) / 2 : 0;
       const c = candidates.get(b.bookId) || { book: b, score: 0, fans: 0, ratingSum: 0, because: new Map(), fanIds: [] };
       c.score += n.weight * dev; // abaixo da média da pessoa também conta (negativo)
       if (r >= minRating && dev > 0) {
@@ -264,7 +267,7 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
   const bySeries = new Map();
   const solo = [];
   for (const c of ranked) {
-    if (!c.series) {
+    if (!diversity || !c.series) {
       solo.push(c);
       continue;
     }
@@ -304,7 +307,7 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
     const a = normAuthor(c.book.author);
     if (a) {
       const k = perAuthor.get(a) || 0;
-      if (k >= MAX_PER_AUTHOR) continue;
+      if (diversity && k >= MAX_PER_AUTHOR) continue;
       perAuthor.set(a, k + 1);
     }
     final.push(c);

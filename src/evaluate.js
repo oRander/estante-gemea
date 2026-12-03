@@ -17,6 +17,9 @@ const VARIANTS = [
   { id: 'popular', name: 'Linha de base: mais amados pelos gêmeos', run: (s, u, o, p) => v2.recommend(s, u, { ...o, rankBy: 'popular' }, p) },
   { id: 'v1', name: 'Algoritmo anterior (v1)', run: (s, u, o, p) => v1.recommend(s, u, o, p) },
   { id: 'v2', name: 'Algoritmo novo (v2)', run: (s, u, o, p) => v2.recommend(s, u, o, p) },
+  { id: 'v2-sem-centro', name: 'v2 sem notas centradas', run: (s, u, o, p) => v2.recommend(s, u, { ...o, center: false }, p) },
+  { id: 'v2-sem-quero-ler', name: 'v2 sem lista Quero ler', run: (s, u, o, p) => v2.recommend(s, u, { ...o, useWishlist: false }, p) },
+  { id: 'v2-sem-series', name: 'v2 sem séries/limite por autor', run: (s, u, o, p) => v2.recommend(s, u, { ...o, diversity: false }, p) },
 ];
 
 function rng(seed) {
@@ -24,7 +27,8 @@ function rng(seed) {
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
 }
 
-async function evaluate(source, userId, { folds = 3, K = [10, 24], seed = 7 } = {}, onProgress = () => {}) {
+async function evaluate(source, userId, { folds = 3, K = [10, 24], seed = 7, only = null } = {}, onProgress = () => {}) {
+  const variants = only ? VARIANTS.filter((v) => only.includes(v.id)) : VARIANTS;
   const shelf = await source.getBookcase(userId);
   const positives = shelf.filter((b) => b.rating >= 4);
   if (positives.length < folds * 2) throw new Error('Poucos livros com nota ≥ 4 para avaliar (precisa de pelo menos 6).');
@@ -34,8 +38,8 @@ async function evaluate(source, userId, { folds = 3, K = [10, 24], seed = 7 } = 
   const shuffled = positives.map((b) => [r(), b]).sort((a, b) => a[0] - b[0]).map(([, b]) => b);
   const parts = Array.from({ length: folds }, (_, i) => shuffled.filter((_, j) => j % folds === i));
 
-  const results = Object.fromEntries(VARIANTS.map((v) => [v.id, { name: v.name, rounds: [] }]));
-  const total = folds * VARIANTS.length;
+  const results = Object.fromEntries(variants.map((v) => [v.id, { name: v.name, rounds: [] }]));
+  const total = folds * variants.length;
   let step = 0;
 
   for (let f = 0; f < folds; f++) {
@@ -50,7 +54,7 @@ async function evaluate(source, userId, { folds = 3, K = [10, 24], seed = 7 } = 
       },
     };
 
-    for (const v of VARIANTS) {
+    for (const v of variants) {
       const label = `Rodada ${f + 1}/${folds} · ${v.name}`;
       onProgress(label + '…', Math.round((step / total) * 100));
       let recs = [];
@@ -84,7 +88,7 @@ async function evaluate(source, userId, { folds = 3, K = [10, 24], seed = 7 } = 
   }
 
   // médias
-  const summary = VARIANTS.map((v) => {
+  const summary = variants.map((v) => {
     const rs = results[v.id].rounds.filter((x) => !x.error);
     const avg = (key) => (rs.length ? rs.reduce((a, x) => a + x[key], 0) / rs.length : 0);
     const row = { id: v.id, name: v.name, rounds: rs.length, errors: results[v.id].rounds.filter((x) => x.error).map((x) => x.error) };

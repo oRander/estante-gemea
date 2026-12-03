@@ -294,7 +294,8 @@ app.post('/api/avaliar', recLimit, async (req, res) => {
   try {
     const source = DEMO ? demo : skoob.createSkoobClient(session.token);
     const folds = clamp(parseInt(req.body?.folds, 10) || 3, 2, 5);
-    const result = await evaluate(source, session.user.id, { folds }, (message, pct) => !closed && send('progress', { message, pct }));
+    const only = Array.isArray(req.body?.only) ? req.body.only.map(String).slice(0, 10) : null;
+    const result = await evaluate(source, session.user.id, { folds, only },(message, pct) => !closed && send('progress', { message, pct }));
     send('done', { result });
     stat('avaliacao', { u: anon(session.user.id), resumo: result.summary.map((r) => [r.id, r['recall@24'], r.mrr]) });
   } catch (e) {
