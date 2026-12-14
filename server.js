@@ -201,8 +201,8 @@ function releaseSlot() {
   else running--;
 }
 
-// "Não curti" chega do navegador (guardado lá). Só aceitamos o necessário.
-function cleanDisliked(list) {
+// "Não curti" e "Já li" chegam do navegador (guardados lá). Só aceitamos o necessário.
+function cleanBooks(list) {
   if (!Array.isArray(list)) return [];
   return list.slice(0, 300).filter((b) => b && /^\w{1,40}$/.test(String(b.bookId))).map((b) => ({
     bookId: String(b.bookId),
@@ -213,7 +213,7 @@ function cleanDisliked(list) {
 }
 
 // ---------------------------------------------------------------------------
-// Recomendação — POST { profile?, minRating?, tolerance?, disliked? }
+// Recomendação — POST { profile?, minRating?, tolerance?, disliked?, read? }
 // Resposta em NDJSON: várias linhas {event:"progress"} e no fim "done" ou "fail".
 // ---------------------------------------------------------------------------
 app.post('/api/recommend', recLimit, async (req, res) => {
@@ -240,7 +240,9 @@ app.post('/api/recommend', recLimit, async (req, res) => {
   const opts = {
     minRating: clamp(parseFloat(body.minRating) || 4, 1, 5),
     tolerance: clamp(Number.isFinite(parseFloat(body.tolerance)) ? parseFloat(body.tolerance) : 0.5, 0, 2),
-    dislikedBooks: userId === session.user.id ? cleanDisliked(body.disliked) : [], // só valem para você mesmo
+    // só valem para você mesmo
+    dislikedBooks: userId === session.user.id ? cleanBooks(body.disliked) : [],
+    readBooks: userId === session.user.id ? cleanBooks(body.read) : [],
   };
 
   let closed = false;
@@ -263,15 +265,22 @@ app.post('/api/recommend', recLimit, async (req, res) => {
       recs: result.recommendations.length,
       gemeos: result.twins.length,
       naoCurti: opts.dislikedBooks.length,
+      jaLi: opts.readBooks.length,
     });
   } catch (e) {
     console.error(e.message);
     stat('recomendacao_falhou', { u, motivo: e.message.slice(0, 80) });
-    const expired = /token|sessão/i.test(e.message); // o navegador chama /api/auth/logout ao receber code "auth"
-    send('fail', {
-      message: e instanceof skoob.SkoobError || !/HTTP|fetch/i.test(e.message) ? e.message : `Erro ao consultar o Skoob: ${e.message}`,
-      code: expired ? 'auth' : undefined,
-    });
+    // O Skoob recusou: sessão vencida ou perfil privado? Pergunta ao Skoob quem é o dono do token.
+    // Só desloga (code "auth": o navegador chama /api/auth/logout) se a sessão de fato venceu.
+    let message = e instanceof skoob.SkoobError || !/HTTP|fetch/i.test(e.message) ? e.message : `Erro ao consultar o Skoob: ${e.message}`;
+    let expired = false;
+    if (e.denied && !DEMO) {
+      expired = !(await skoob.auth.me(session.token).then(() => true, () => false));
+      if (expired) message = 'Sua sessão do Skoob expirou. Entre de novo.';
+      else if (userId !== session.user.id) message = 'O Skoob não deixou ler a estante desse perfil. Ele pode ser privado.';
+      else message = 'O Skoob não deixou ler sua estante agora. Tente de novo em instantes.';
+    }
+    send('fail', { message, code: expired ? 'auth' : undefined });
   } finally {
     clearInterval(ping);
     releaseSlot();

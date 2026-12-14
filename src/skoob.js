@@ -39,23 +39,25 @@ function createSkoobClient(token) {
         const res = await fetch(url, {
           headers: {
             Accept: 'application/json',
-            'User-Agent': 'Mozilla/5.0 (HelloWorld-SkoobRecomenda)',
+            'User-Agent': 'Mozilla/5.0 (EstanteGemea)',
             ...(auth ? { Authorization: token } : {}),
           },
           signal: AbortSignal.timeout(20000),
         });
         if (res.status === 401 || res.status === 403) {
-          throw Object.assign(new SkoobError('O Skoob recusou o token (expirado ou inválido). Pegue um token novo.'), { fatal: true });
+          // token vencido OU estante que o Skoob não deixa ler (perfil privado): quem chama decide qual foi
+          throw Object.assign(new SkoobError('O Skoob não deixou ler esses dados. Sua sessão pode ter expirado: entre de novo.'), {
+            fatal: true,
+            denied: true,
+          });
         }
         if (res.status === 404) throw Object.assign(new SkoobError('Perfil ou livro não encontrado no Skoob.'), { fatal: true });
         if (res.status === 429 || res.status >= 500) throw new Error(`HTTP ${res.status}`);
         if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status} em ${path}`), { fatal: true });
         const v = await res.json();
         cache.set(key, { t: Date.now(), v });
-        if (cache.size > CACHE_MAX) {
-          // remove os mais antigos (Map mantém a ordem de inserção)
-          for (const k of [...cache.keys()].slice(0, cache.size - CACHE_MAX)) cache.delete(k);
-        }
+        // remove os mais antigos (Map mantém a ordem de inserção) sem copiar todas as chaves
+        while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
         await sleep(200); // educação com o servidor do Skoob
         return v;
       } catch (e) {
