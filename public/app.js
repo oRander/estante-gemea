@@ -49,7 +49,7 @@ async function showExample() {
   btn.disabled = true;
   btn.textContent = 'Carregando…';
   try {
-    const { result } = await api('/api/exemplo?v=3');
+    const { result } = await api('/api/exemplo?v=4');
     exemplo = true;
     disliked = [];
     readList = [];

@@ -10,7 +10,7 @@ const catalog: Omit<Book, 'rating'>[] = [
   ['3', 'Grande Sertão: Veredas', 'Guimarães Rosa', '13946180'],
   ['4', 'A Hora da Estrela', 'Clarice Lispector', '650866'],
   ['5', 'Vidas Secas', 'Graciliano Ramos', '12369687'],
-  ['6', 'Capitães da Areia', 'Jorge Amado', '8064911'],
+  ['6', 'Capitães da Areia', 'Jorge Amado', '14832770'],
   ['7', 'O Cortiço', 'Aluísio Azevedo', '8176059'],
   ['8', 'Torto Arado', 'Itamar Vieira Junior', '12369648'],
   ['9', 'Duna', 'Frank Herbert', '15228531'],
