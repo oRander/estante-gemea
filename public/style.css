@@ -124,6 +124,7 @@ h1, h2, h3 { margin: 0; line-height: 1.2; }
 .hero h1 { font-size: clamp(2rem, 4.2vw, 3rem); font-weight: 900; letter-spacing: -.02em; }
 .lead { font-size: 1.12rem; color: var(--contrast); margin: 18px 0 28px; max-width: 36em; }
 .note { color: var(--contrast); font-size: .88rem; margin: 14px 0 0; }
+.skoob-aviso { margin: 14px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--wish-bg); color: var(--wish-ink); font-size: .88rem; max-width: 520px; }
 .demo-card { border: 1px solid var(--line); border-radius: 20px; padding: 22px; box-shadow: 0 10px 30px rgba(15, 20, 25, .08); }
 .demo-head { display: flex; gap: 18px; margin-bottom: 16px; }
 .demo-cover { width: 108px; height: 160px; flex: none; border-radius: 8px; background: linear-gradient(160deg, var(--primary-dark), var(--primary)); display: grid; place-items: center; text-align: center; color: #fff; font-weight: 900; font-size: .9rem; }

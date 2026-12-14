@@ -157,6 +157,22 @@ const DEMO_USER: SkoobUser = { id: '2', name: 'Leitora Demo', username: '@demo',
 // ---------------------------------------------------------------------------
 app.get('/api/config', (_req, res) => res.json({ demo: DEMO }));
 
+// O Skoob está bloqueando acessos de fora (Cloudflare)? Pergunta no máximo a cada 10 min.
+let skoobStatus: { t: number; blocked: boolean } | null = null;
+app.get('/api/skoob-status', async (_req, res) => {
+  if (DEMO) return res.json({ blocked: false });
+  if (!skoobStatus || Date.now() - skoobStatus.t > 10 * 60 * 1000) {
+    let blocked = false;
+    try {
+      await skoob.auth.emailExists('status@example.com');
+    } catch (e) {
+      blocked = /bloqueando/i.test((e as Error).message);
+    }
+    skoobStatus = { t: Date.now(), blocked };
+  }
+  res.json({ blocked: skoobStatus.blocked });
+});
+
 app.get('/api/me', (req, res) => {
   const s = readSession(req);
   stat('visita', { v: visitorId(req), ...(s ? { u: anon(s.user.id) } : {}) }); // a página chama /api/me a cada abertura

@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=3" />
-  <script src="tema.js?v=3"></script>
+  <link rel="stylesheet" href="style.css?v=4" />
+  <script src="tema.js?v=4"></script>
 </head>
 <body>
   <!-- ============ TOPO ============ -->
@@ -40,6 +40,7 @@
             <button class="btn btn-lg btn-gray" id="verExemplo" type="button">Ver um exemplo</button>
           </div>
           <p class="note">Grátis. Só leitura: nada é publicado na sua conta. O exemplo usa dados fictícios e não pede login.</p>
+          <p class="skoob-aviso" id="skoobAviso" hidden><b>Entrar está indisponível no momento:</b> o Skoob passou a bloquear o acesso de outros sites. Enquanto isso, clique em <b>Ver um exemplo</b> para ver o site funcionando com uma estante fictícia.</p>
         </div>
 
         <div class="demo-card" aria-hidden="true">
@@ -214,7 +215,8 @@
 
       <form class="step" data-step="link" hidden>
         <h2>Agora é só copiar o link do e-mail</h2>
-        <p class="muted">O Skoob mandou um e-mail para <b data-email></b> (olhe também o spam e a aba Promoções).</p>
+        <p class="muted" id="linkSent">O Skoob mandou um e-mail para <b data-email></b> (olhe também o spam e a aba Promoções).</p>
+        <p class="muted" id="linkNotSent" hidden>O Skoob não enviou o link agora. Se um link chegou antes em <b data-email></b>, ainda dá para colar abaixo.</p>
 
         <div class="mail-mock" aria-hidden="true">
           <div class="mail-from"><span class="mail-av">s</span><span><b>Skoob</b><small>Seu link de acesso</small></span></div>
@@ -255,6 +257,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

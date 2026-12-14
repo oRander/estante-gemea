@@ -177,13 +177,18 @@ $('[data-step="password"]').addEventListener('submit', (e) => {
 });
 
 // pede ao Skoob o link de acesso por e-mail e abre o tutorial de copiar o link
+function linkWasSent(sent) {
+  $('#linkSent').hidden = !sent;
+  $('#linkNotSent').hidden = sent;
+}
 async function sendLink() {
   try {
     await api('/api/auth/email-link', { email: loginEmail });
+    linkWasSent(true);
     showStep('link');
   } catch (err) {
     // mesmo sem novo envio, deixa colar um link que já chegou antes
-    if (/limite|bloqueando/i.test(err.message)) showStep('link');
+    if (/limite|bloqueando/i.test(err.message)) { linkWasSent(false); showStep('link'); }
     loginError(err.message);
   }
 }
@@ -611,3 +616,6 @@ document.addEventListener('click', async (e) => {
     if (book) setDislike(book, true).catch((err) => showError(err.message));
   }
 });
+
+// aviso na página inicial quando o Skoob está bloqueando o login
+api('/api/skoob-status').then((s) => { if (s.blocked) $('#skoobAviso').hidden = false; }).catch(() => {});

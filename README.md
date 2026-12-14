@@ -8,6 +8,18 @@ com uma estante fictícia, sem precisar entrar com a conta do Skoob.
 
 ![Recomendações do exemplo com estante fictícia](docs/exemplo.jpg)
 
+> **Status (dez/2026):** o Skoob passou a proteger o site e a API com uma checagem anti-robô (Cloudflare),
+> que recusa acessos que não vêm de um navegador. Com isso, **entrar com a conta do Skoob está indisponível**
+> no site publicado: o servidor detecta o bloqueio, avisa na página inicial e explica na tela de login, em vez
+> de dizer que a conta não existe. Todo o resto pode ser visto de dois jeitos:
+>
+> - **no ar:** botão **Ver um exemplo** (estante fictícia, sem login);
+> - **no computador:** `npm install && npm run demo`, que roda o site inteiro, com login e recomendações,
+>   usando dados fictícios e sem falar com o Skoob (qualquer e-mail e senha entram).
+>
+> O bloqueio não é contornado de propósito: com uma API oficial do Skoob, o login volta a funcionar
+> trocando só `src/skoob.ts`.
+
 **Stack:** Node.js + TypeScript + Express no servidor, HTML/CSS/JavaScript sem framework no navegador,
 testes com `node:test`, CI no GitHub Actions e deploy no Render.
 
