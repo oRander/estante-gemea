@@ -34,6 +34,13 @@ export class SkoobError extends Error {
 
 const withFlags = (e: SkoobError | Error, flags: { fatal?: boolean; denied?: boolean }) => Object.assign(e, flags);
 
+/** O Skoob (Cloudflare) recusou por não ser um navegador: não é problema de conta nem de sessão. */
+const BLOCKED_MSG =
+  'O Skoob está bloqueando o acesso de outros sites agora (proteção anti-robô deles), então não dá para entrar por aqui no momento. Não é problema na sua conta. Tente de novo mais tarde.';
+function isBlocked(res: Response): boolean {
+  return res.status === 403 && (res.headers.get('cf-mitigated') === 'challenge' || !(res.headers.get('content-type') || '').includes('json'));
+}
+
 export function createSkoobClient(rawToken?: string): Source & { hasToken(): boolean } {
   const token = (rawToken || process.env.SKOOB_TOKEN || '').trim().replace(/^Bearer\s+/i, '');
 
@@ -57,6 +64,7 @@ export function createSkoobClient(rawToken?: string): Source & { hasToken(): boo
           },
           signal: AbortSignal.timeout(20000),
         });
+        if (isBlocked(res)) throw withFlags(new SkoobError(BLOCKED_MSG), { fatal: true });
         if (res.status === 401 || res.status === 403) {
           // token vencido OU estante que o Skoob não deixa ler (perfil privado): quem chama decide qual foi
           throw withFlags(new SkoobError('O Skoob não deixou ler esses dados. Sua sessão pode ter expirado: entre de novo.'), {
@@ -180,6 +188,7 @@ async function authCall(path: string, { method = 'GET', body, token }: { method?
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(20000),
   });
+  if (isBlocked(res)) throw new SkoobError(BLOCKED_MSG);
   const data: Json = (res.headers.get('content-type') || '').includes('json') ? await res.json().catch(() => ({})) : {};
   return { ok: res.ok, status: res.status, data };
 }
