@@ -80,6 +80,7 @@
           <a href="#sec-twins">Leitores gêmeos <span id="cntTwins">–</span></a>
           <a href="#sec-taste">Seu gosto</a>
           <a href="#sec-disliked">Não curti <span id="cntDisliked">0</span></a>
+          <a href="#sec-read">Já li <span id="cntRead">0</span></a>
         </nav>
         <details class="side-opts">
           <summary>Opções</summary>
@@ -117,7 +118,11 @@
           <div class="bluebar taste" id="sec-taste"></div>
 
           <section id="sec-recs" class="panel">
-            <div class="panel-head"><h2>Escolhidos para você <span class="count" id="recsCount"></span></h2></div>
+            <div class="panel-head">
+              <h2>Escolhidos para você <span class="count" id="recsCount"></span></h2>
+              <button class="btn-link" id="copyList" type="button">Copiar lista</button>
+            </div>
+            <div class="genre-filter" id="genreFilter" role="group" aria-label="Filtrar por gênero" hidden></div>
             <div class="books" id="recs"></div>
           </section>
 
@@ -140,6 +145,12 @@
           <div class="panel-head"><h2>Não curti <span class="count" id="dislikedCount"></span></h2></div>
           <p class="muted small">Esses livros não voltam a ser recomendados, e gêneros, autores e leitores parecidos com eles perdem peso.</p>
           <div class="disliked" id="disliked"></div>
+        </section>
+
+        <section id="sec-read" class="panel" hidden>
+          <div class="panel-head"><h2>Já li <span class="count" id="readCount"></span></h2></div>
+          <p class="muted small">Livros que você leu mas não registrou no Skoob. Eles não voltam a ser recomendados, mas não mudam o seu gosto.</p>
+          <div class="disliked" id="readList"></div>
         </section>
       </div>
     </section>

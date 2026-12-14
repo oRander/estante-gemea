@@ -65,6 +65,7 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
     maxNeighbors = 30,
     limit = 24,
     dislikedBooks = [],
+    readBooks = [], // marcados "Já li" na plataforma (lidos fora do Skoob): só deixam de ser recomendados
     rankBy = 'twins',
     center = false, // notas centradas na média de cada leitor (piorou na avaliação: ver README)
     recency = false, // leituras recentes pesam mais (piorou um pouco na avaliação: desligado)
@@ -91,6 +92,7 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
   const owned = new Set(myBooks.filter((b) => OWNED_STATUS.has(b.status) || b.rating > 0 || (!b.status && b.bookId)).map((b) => b.bookId));
   const wishlist = new Set(myBooks.filter((b) => b.status === 'want_to_read' && !(b.rating > 0)).map((b) => b.bookId));
   if (useWishlist) for (const id of wishlist) owned.delete(id);
+  for (const b of readBooks) owned.add(b.bookId);
   const dislikedIds = new Set(dislikedBooks.map((d) => d.bookId));
 
   const liked = myBooks
@@ -114,6 +116,13 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
     e.read.add(s.n);
     const r = effRating(b);
     if (r > 0 && r <= DISLIKE_MAX) e.bad = true;
+    mySeries.set(s.key, e);
+  }
+  for (const b of readBooks) {
+    const s = parseSeries(b.title);
+    if (!s) continue;
+    const e = mySeries.get(s.key) || { read: new Set(), bad: false, name: s.name };
+    e.read.add(s.n);
     mySeries.set(s.key, e);
   }
   for (const d of dislikedBooks) {

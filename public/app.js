@@ -15,6 +15,7 @@ async function api(path, body) {
 // ================= sessão =================
 let me = null;
 let disliked = [];
+let readList = []; // "Já li": lidos fora do Skoob, guardados neste navegador
 
 function setUser(user) {
   me = user;
@@ -47,13 +48,29 @@ $('#logout').addEventListener('click', async () => {
 // ================= login =================
 const modal = $('#loginModal');
 let loginEmail = '';
+let focusBeforeLogin = null;
 
 function openLogin() {
+  if (modal.hidden) focusBeforeLogin = document.activeElement;
   showStep('email');
   modal.hidden = false;
   setTimeout(() => $('[data-step="email"] input').focus(), 50);
 }
-function closeLogin() { modal.hidden = true; }
+function closeLogin() {
+  modal.hidden = true;
+  if (focusBeforeLogin?.isConnected && !focusBeforeLogin.closest('[hidden]')) focusBeforeLogin.focus();
+  focusBeforeLogin = null;
+}
+// Tab e Shift+Tab ficam dentro da janela de login enquanto ela está aberta
+modal.addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab') return;
+  const items = $$('a[href], button, input, select, textarea', $('.modal-card', modal)).filter((el) => !el.disabled && el.offsetParent !== null);
+  if (!items.length) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
 function showStep(step) {
   $$('.step', modal).forEach((f) => (f.hidden = f.dataset.step !== step));
   $$('[data-email]', modal).forEach((el) => (el.textContent = loginEmail));
@@ -196,9 +213,16 @@ $('#recForm').addEventListener('submit', async (e) => {
         minRating: $('#minRating').value,
         tolerance: $('#tolerance').value,
         disliked,
+        read: readList,
       }),
       signal: controller.signal,
     });
+    if (!res.ok) {
+      // ex.: 429 do limite de buscas, que responde JSON comum e não o fluxo de progresso
+      const data = await res.json().catch(() => ({}));
+      showError(data.error || 'Algo deu errado. Tente de novo.');
+      return;
+    }
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buf = '';
@@ -265,6 +289,7 @@ function avatar(p) {
 
 let current = null; // último resultado
 let showAllTwins = false;
+let genreFilter = null; // gênero escolhido nos filtros (null = todos)
 
 function render(data, { scroll = true } = {}) {
   current = data;
@@ -295,6 +320,7 @@ function render(data, { scroll = true } = {}) {
     </a>`).join('');
 
   showAllTwins = false;
+  genreFilter = null;
   renderRecs();
   renderTwins();
   $('#cntTwins').textContent = data.twins.length;
@@ -303,12 +329,31 @@ function render(data, { scroll = true } = {}) {
   if (scroll) $('#sec-recs').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+/** Recomendações que ainda valem: sem "Não curti" e sem "Já li". */
+function visibleRecs() {
+  const hidden = new Set([...disliked, ...readList].map((d) => d.bookId));
+  return current.recommendations.filter((b) => !hidden.has(b.bookId));
+}
+
+function renderGenreFilter(all) {
+  const counts = new Map();
+  for (const b of all) for (const g of b.genres || []) counts.set(g, (counts.get(g) || 0) + 1);
+  const genres = [...counts].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([g]) => g);
+  if (genreFilter && !genres.includes(genreFilter)) genreFilter = null;
+  const box = $('#genreFilter');
+  box.hidden = genres.length < 2;
+  box.innerHTML = [[null, 'Todos'], ...genres.map((g) => [g, g])]
+    .map(([g, label]) => `<button type="button" data-genre="${esc(g ?? '')}" class="${g === genreFilter ? 'on' : ''}" aria-pressed="${g === genreFilter}">${esc(label)}</button>`)
+    .join('');
+}
+
 function renderRecs() {
   const byId = new Map(current.twins.map((t) => [t.id, t]));
-  const hidden = new Set(disliked.map((d) => d.bookId));
-  const recs = current.recommendations.filter((b) => !hidden.has(b.bookId));
-  $('#cntRecs').textContent = recs.length;
-  $('#recsCount').textContent = `(${recs.length})`;
+  const all = visibleRecs();
+  renderGenreFilter(all);
+  const recs = genreFilter ? all.filter((b) => (b.genres || []).includes(genreFilter)) : all;
+  $('#cntRecs').textContent = all.length;
+  $('#recsCount').textContent = genreFilter ? `(${recs.length} de ${all.length})` : `(${all.length})`;
   $('#recs').innerHTML = recs.length
     ? recs.map((b, i) => {
       const fans = (b.fanIds || []).map((id) => byId.get(id)).filter(Boolean);
@@ -332,6 +377,9 @@ function renderRecs() {
         ${fans.length ? `<div class="fans" title="${esc(fans.map((f) => f.name).join(', '))}">${fans.slice(0, 4).map(avatar).join('')}<small>${b.fans} ${b.fans === 1 ? 'gêmeo amou' : 'gêmeos amaram'}</small></div>` : ''}
         <div class="book-actions">
           <a class="btn" href="${esc(b.url)}" target="_blank" rel="noopener">Ver no Skoob</a>
+        </div>
+        <div class="book-actions">
+          <button class="btn btn-gray" data-read="${esc(b.bookId)}" title="Já li este livro (fora do Skoob): não recomendar mais">Já li</button>
           <button class="btn btn-gray btn-dislike" data-dislike="${esc(b.bookId)}" title="Não recomendar este nem parecidos">Não curti</button>
         </div>
       </article>`;
@@ -341,7 +389,8 @@ function renderRecs() {
 
 const TWINS_VISIBLE = 6;
 function renderTwins() {
-  const hiddenTitles = new Set(current.recommendations.filter((r) => disliked.some((d) => d.bookId === r.bookId)).map((r) => r.title));
+  const gone = new Set([...disliked, ...readList].map((d) => d.bookId));
+  const hiddenTitles = new Set(current.recommendations.filter((r) => gone.has(r.bookId)).map((r) => r.title));
   const twins = current.twins.map((t) => ({ ...t, lovedRecs: t.lovedRecs.filter((x) => !hiddenTitles.has(x)) }));
   const list = showAllTwins ? twins : twins.slice(0, TWINS_VISIBLE);
   $('#twins').innerHTML = list.map((t) => `
@@ -361,6 +410,27 @@ function renderTwins() {
   more.hidden = twins.length <= TWINS_VISIBLE;
   more.textContent = showAllTwins ? 'Mostrar menos' : `Ver todos (${twins.length})`;
 }
+$('#genreFilter').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-genre]');
+  if (!b) return;
+  genreFilter = b.dataset.genre || null;
+  renderRecs();
+});
+
+// Copia a lista como texto, para mandar a amigos
+$('#copyList').addEventListener('click', async () => {
+  if (!current) return;
+  const recs = visibleRecs();
+  const title = current.user.id === me?.id ? 'Minhas recomendações da Estante Gêmea' : `Recomendações da Estante Gêmea para ${current.user.name}`;
+  const text = [title, '', ...recs.map((b, i) => `${i + 1}. ${b.title}${b.author ? ` (${b.author})` : ''}\n   ${b.url}`), '', location.origin].join('\n');
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(`Lista com ${recs.length} livros copiada.`);
+  } catch {
+    showError('Não consegui copiar a lista neste navegador.');
+  }
+});
+
 $('#moreTwins').addEventListener('click', () => { showAllTwins = !showAllTwins; renderTwins(); });
 
 // ================= armazenamento local (por usuário, neste navegador) =================
@@ -393,7 +463,26 @@ function restoreLastResult() {
 // ================= "não curti" =================
 function loadDisliked() {
   disliked = store.get('disliked', []);
+  readList = store.get('read', []);
   renderDisliked();
+  renderRead();
+}
+
+function renderRead() {
+  $('#cntRead').textContent = readList.length;
+  $('#readCount').textContent = `(${readList.length})`;
+  $('#sec-read').hidden = !readList.length;
+  $('#readList').innerHTML = readList.map((d) => `
+    <div><span><b>${esc(d.title)}</b> · <span class="muted">${esc(d.author)}</span></span>
+    <button class="btn-link" data-unread="${esc(d.bookId)}">desfazer</button></div>`).join('');
+}
+
+function setRead(book, undo) {
+  readList = readList.filter((d) => d.bookId !== book.bookId);
+  if (!undo) readList.push({ bookId: book.bookId, editionId: book.editionId, title: book.title, author: book.author, at: Date.now() });
+  store.set('read', readList);
+  renderRead();
+  if (current) { renderRecs(); renderTwins(); }
 }
 
 function renderDisliked() {
@@ -417,7 +506,8 @@ let toastTimer;
 function toast(text, onUndo) {
   $('#toastText').textContent = text;
   $('#toast').hidden = false;
-  $('#toastUndo').onclick = () => { $('#toast').hidden = true; onUndo(); };
+  $('#toastUndo').hidden = !onUndo;
+  $('#toastUndo').onclick = () => { $('#toast').hidden = true; onUndo?.(); };
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => ($('#toast').hidden = true), 6000);
 }
@@ -436,6 +526,20 @@ document.addEventListener('click', async (e) => {
       showError(err.message);
       renderRecs();
     }
+  }
+  const rd = e.target.closest('[data-read]');
+  if (rd && current) {
+    const book = current.recommendations.find((b) => b.bookId === rd.dataset.read);
+    if (!book) return;
+    rd.closest('.book').classList.add('gone');
+    await new Promise((r) => setTimeout(r, 250));
+    setRead(book, false);
+    toast(`“${book.title}” foi para “Já li” e não volta mais na lista.`, () => setRead(book, true));
+  }
+  const unread = e.target.closest('[data-unread]');
+  if (unread) {
+    const book = readList.find((d) => d.bookId === unread.dataset.unread);
+    if (book) setRead(book, true);
   }
   const undo = e.target.closest('[data-undo]');
   if (undo) {
