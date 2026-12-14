@@ -14,6 +14,11 @@ pessoas que deram as mesmas notas que você aos livros que você mais amou.
    - **autores** que você já avaliou mal;
    - **popularidade**: livro “modinha” vale um pouco menos.
 5. O botão **Não curti** tira o livro da lista e ensina o algoritmo (fica salvo no navegador).
+6. O botão **Já li** é para livros lidos fora do Skoob: só tira o livro (e conta o volume como lido, se for
+   de uma série), sem mudar o seu gosto.
+
+Na lista dá para **filtrar por gênero** e **copiar a lista** como texto para mandar a alguém.
+O site segue o **modo escuro** do sistema.
 
 ## Avaliação do algoritmo
 
@@ -49,7 +54,11 @@ Requer Node.js 20+.
 npm install
 npm start          # usa o Skoob de verdade -> http://localhost:3000
 npm run demo       # dados fictícios; qualquer e-mail/senha entra
+npm test           # testes (algoritmo com os dados fictícios e leitura de séries)
 ```
+
+No GitHub, `.github/workflows/testes.yml` roda os testes a cada push e
+`.github/workflows/manter-acordado.yml` visita `/healthz` a cada 10 min para o Render não “dormir”.
 
 Variáveis de ambiente (opcionais):
 
@@ -69,7 +78,10 @@ Variáveis de ambiente (opcionais):
 4. Em poucos minutos o site fica no ar em `https://estante-gemea.onrender.com` (ou parecido), com HTTPS.
 
 No plano gratuito o site “dorme” após ~15 min sem acesso; a primeira visita depois disso leva
-~30 a 60 s para acordar. As sessões continuam valendo (ficam no cookie criptografado).
+~30 a 60 s para acordar. O workflow `manter-acordado.yml` evita isso (um serviço ligado o mês todo usa
+~744 das 750 h grátis do Render). O GitHub pausa agendamentos em repositórios sem commits há 60 dias:
+se o site voltar a dormir, reative o workflow na aba Actions. As sessões continuam valendo (ficam no
+cookie criptografado).
 
 ## Login e privacidade
 
@@ -110,7 +122,8 @@ e leva de 2 a 3 minutos.
 server.js            servidor Express: login, sessões, fila e /api/recommend (progresso em NDJSON)
 src/skoob.js         cliente da API do Skoob (login, estante, resenhas, gêneros)
 src/recommender.js   algoritmo de recomendação
-src/demo.js          dados fictícios para testes (npm run demo)
+src/demo.js          dados fictícios para testes (npm run demo, npm test)
+test/                testes (node --test)
 public/              site (index.html, style.css, app.js, privacidade.html)
 render.yaml          configuração de deploy no Render
 ```
