@@ -14,11 +14,16 @@ async function api(path, body) {
 
 // ================= sessão =================
 let me = null;
+let exemplo = false; // vendo o exemplo com dados fictícios (sem login)
 let disliked = [];
 let readList = []; // "Já li": lidos fora do Skoob, guardados neste navegador
 
 function setUser(user) {
   me = user;
+  exemplo = false;
+  $('#exampleBar').hidden = true;
+  $('.side-opts').hidden = false;
+  $('#recForm').hidden = false;
   $('#landing').hidden = Boolean(user);
   $('#app').hidden = !user;
   $('#navLogin').hidden = Boolean(user);
@@ -37,6 +42,48 @@ function setUser(user) {
 }
 
 api('/api/me').then((d) => setUser(d.user)).catch(() => setUser(null));
+
+// ================= exemplo sem login =================
+async function showExample() {
+  const btn = $('#verExemplo');
+  btn.disabled = true;
+  btn.textContent = 'Carregando…';
+  try {
+    const { result } = await api('/api/exemplo');
+    exemplo = true;
+    disliked = [];
+    readList = [];
+    renderDisliked();
+    renderRead();
+    $('#landing').hidden = true;
+    $('#app').hidden = false;
+    $('#exampleBar').hidden = false;
+    $('.side-opts').hidden = true;
+    $('#recForm').hidden = true;
+    $('#error').hidden = true;
+    $('#sideName').textContent = result.user.name;
+    $('#sideUser').textContent = `${result.user.username} · ${result.user.books} livros`;
+    $('#sideAvatar').hidden = true;
+    render(result, { scroll: false });
+    $('#subtitle').textContent = `Com base nos ${result.stats.liked} livros que ela mais amou e em ${result.stats.neighbors} leitores gêmeos.`;
+    window.scrollTo({ top: 0 });
+  } catch (e) {
+    alertLanding(e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Ver um exemplo';
+  }
+}
+function alertLanding(msg) {
+  $('.note').textContent = msg;
+}
+$('#verExemplo').addEventListener('click', showExample);
+$('#sairExemplo').addEventListener('click', () => {
+  $('#result').hidden = true;
+  current = null;
+  setUser(null);
+  window.scrollTo({ top: 0 });
+});
 
 $('#logout').addEventListener('click', async () => {
   await api('/api/auth/logout', {}).catch(() => {});
@@ -275,7 +322,8 @@ function showError(msg) {
 }
 
 // ================= render =================
-const palette = ['#0372c6', '#00823b', '#536471', '#1d9bf0', '#7c410b', '#520013'];
+// capas sem imagem: as duas primeiras cores seguem o tema do site (azul ou verde)
+const palette = ['var(--primary-dark)', '#00823b', '#536471', 'var(--primary)', '#7c410b', '#520013'];
 const colorFor = (s) => palette[[...String(s)].reduce((a, c) => a + c.charCodeAt(0), 0) % palette.length];
 
 function cover(b) {
@@ -359,12 +407,12 @@ function renderRecs() {
       const fans = (b.fanIds || []).map((id) => byId.get(id)).filter(Boolean);
       return `
       <article class="book" data-id="${esc(b.bookId)}">
-        <a class="cover-link" href="${esc(b.url)}" target="_blank" rel="noopener">
+        <a class="cover-link" href="${esc(b.url || '#')}" target="_blank" rel="noopener">
           ${cover(b)}
           <span class="match">${b.match}% afinidade</span>
           ${i === 0 ? '<span class="rank1">Top 1</span>' : ''}
         </a>
-        <h3><a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.title)}</a></h3>
+        <h3><a href="${esc(b.url || '#')}" target="_blank" rel="noopener">${esc(b.title)}</a></h3>
         <div class="author">${esc(b.author)}</div>
         <div class="rate-row">
           ${b.skoobAvg ? `<span class="badge" title="Média no Skoob">${b.skoobAvg.toFixed(1)}</span>` : ''}
@@ -375,9 +423,7 @@ function renderRecs() {
         ${b.genres?.length ? `<div class="chips">${b.genres.map((g) => `<span class="chip">${esc(g)}</span>`).join('')}</div>` : ''}
         ${b.because.length ? `<p class="why">Quem concordou com você em <i>${esc(b.because[0])}</i> amou este.</p>` : ''}
         ${fans.length ? `<div class="fans" title="${esc(fans.map((f) => f.name).join(', '))}">${fans.slice(0, 4).map(avatar).join('')}<small>${b.fans} ${b.fans === 1 ? 'gêmeo amou' : 'gêmeos amaram'}</small></div>` : ''}
-        <div class="book-actions">
-          <a class="btn" href="${esc(b.url)}" target="_blank" rel="noopener">Ver no Skoob</a>
-        </div>
+        ${b.url ? `<div class="book-actions"><a class="btn" href="${esc(b.url)}" target="_blank" rel="noopener">Ver no Skoob</a></div>` : ''}
         <div class="book-actions">
           <button class="btn btn-gray" data-read="${esc(b.bookId)}" title="Já li este livro (fora do Skoob): não recomendar mais">Já li</button>
           <button class="btn btn-gray btn-dislike" data-dislike="${esc(b.bookId)}" title="Não recomendar este nem parecidos">Não curti</button>
@@ -397,7 +443,7 @@ function renderTwins() {
     <article class="twin">
       ${avatar(t)}
       <div>
-        <div class="twin-name"><a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.name)}</a><span class="sim">${t.similarity}% parecido</span></div>
+        <div class="twin-name"><a href="${esc(t.url || '#')}" target="_blank" rel="noopener">${esc(t.name)}</a><span class="sim">${t.similarity}% parecido</span></div>
         <div class="meta">${esc(t.username)}${t.common ? ` · ${t.common} livros em comum com você` : ''}</div>
         <ul class="agree">
           ${t.agreements.slice(0, 3).map((a) => `<li><span title="${esc(a.title)}">${esc(a.title)}</span><span class="st"><b>★</b> ${br(a.theirs)}${a.theirs === a.mine ? '' : ` (você ${br(a.mine)})`}</span></li>`).join('')}
@@ -445,6 +491,7 @@ const store = {
     }
   },
   set(name, value) {
+    if (exemplo) return; // o exemplo não guarda nada
     try {
       value == null ? localStorage.removeItem(this.key(name)) : localStorage.setItem(this.key(name), JSON.stringify(value));
     } catch {}

@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
+  <script src="tema.js"></script>
 </head>
 <body>
   <!-- ============ TOPO ============ -->
@@ -16,6 +17,7 @@
     <div class="wrap top-inner">
       <a class="logo" href="#">estante<span>gêmea</span></a>
       <div class="top-right">
+        <button class="theme-btn" type="button" data-trocar-tema title="Trocar a cor do site"><span class="theme-dot"></span><span class="theme-label">Azul</span></button>
         <button class="btn" data-open-login id="navLogin">Entrar</button>
         <div class="me" id="navMe" hidden>
           <img id="navAvatar" alt="" referrerpolicy="no-referrer" />
@@ -33,8 +35,11 @@
         <div class="hero-text">
           <h1>Descubra o próximo livro com quem dá as mesmas notas que você.</h1>
           <p class="lead">A Estante Gêmea lê a sua estante do Skoob, encontra leitores que avaliaram seus livros favoritos igual a você e mostra o que eles amaram e você ainda não leu.</p>
-          <button class="btn btn-lg" data-open-login>Entrar com minha conta Skoob</button>
-          <p class="note">Grátis. Só leitura: nada é publicado na sua conta.</p>
+          <div class="hero-actions">
+            <button class="btn btn-lg" data-open-login>Entrar com minha conta Skoob</button>
+            <button class="btn btn-lg btn-gray" id="verExemplo" type="button">Ver um exemplo</button>
+          </div>
+          <p class="note">Grátis. Só leitura: nada é publicado na sua conta. O exemplo usa dados fictícios e não pede login.</p>
         </div>
 
         <div class="demo-card" aria-hidden="true">
@@ -97,6 +102,11 @@
       </aside>
 
       <div class="content">
+        <div class="example-bar" id="exampleBar" hidden>
+          <span><b>Você está vendo um exemplo</b> com uma estante fictícia. Entre com o seu Skoob para ver as suas recomendações.</span>
+          <span class="example-actions"><button class="btn" type="button" data-open-login>Entrar com meu Skoob</button><button class="btn-link" type="button" id="sairExemplo">Voltar</button></span>
+        </div>
+
         <div class="content-head">
           <div>
             <h1 class="page-title">Suas recomendações</h1>
