@@ -147,7 +147,13 @@ $('[data-step="email"]').addEventListener('submit', (e) => {
   e.preventDefault();
   busy(e.target, async () => {
     loginEmail = e.target.email.value.trim();
-    const { exists } = await api('/api/auth/check-email', { email: loginEmail });
+    let exists = true;
+    try {
+      ({ exists } = await api('/api/auth/check-email', { email: loginEmail }));
+    } catch (err) {
+      // o Skoob às vezes bloqueia essa checagem: segue para a escolha do jeito de entrar mesmo assim
+      if (!/bloqueando/i.test(err.message)) throw err;
+    }
     if (!exists) throw new Error('Não achamos uma conta no Skoob com esse e-mail. Confira se digitou certo. Se você entra pelo Facebook, use o e-mail da sua conta do Facebook.');
     showStep('method');
   });
@@ -173,7 +179,7 @@ $$('[data-send-link]', modal).forEach((b) =>
       showStep('link');
     } catch (err) {
       // mesmo sem novo envio, deixa colar um link que já chegou antes
-      if (/limite/i.test(err.message)) showStep('link');
+      if (/limite|bloqueando/i.test(err.message)) showStep('link');
       loginError(err.message);
     } finally {
       b.disabled = false;
