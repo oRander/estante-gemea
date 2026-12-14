@@ -37,7 +37,15 @@ app.use((req, res, next) => {
   });
   next();
 });
-app.use(express.static(PUBLIC_DIR, { maxAge: '1h' }));
+// HTML sempre revalida (para a versão nova chegar na hora); JS e CSS levam ?v= no endereço e podem ficar em cache
+app.use(
+  express.static(PUBLIC_DIR, {
+    maxAge: '1h',
+    setHeaders: (res, file) => {
+      if (file.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+    },
+  })
+);
 
 app.get('/healthz', (_req, res) => res.send('ok ' + (process.env.RENDER_GIT_COMMIT || 'local').slice(0, 7)));
 
