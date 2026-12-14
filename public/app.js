@@ -95,13 +95,13 @@ $('#logout').addEventListener('click', async () => {
 // ================= login =================
 const modal = $('#loginModal');
 let loginEmail = '';
+let loginMode = 'link'; // 'link' (Facebook, Google, Apple ou sem senha) ou 'password'
 let focusBeforeLogin = null;
 
 function openLogin() {
   if (modal.hidden) focusBeforeLogin = document.activeElement;
-  showStep('email');
+  showStep('method');
   modal.hidden = false;
-  setTimeout(() => $('[data-step="email"] input').focus(), 50);
 }
 function closeLogin() {
   modal.hidden = true;
@@ -123,7 +123,7 @@ function showStep(step) {
   $$('[data-email]', modal).forEach((el) => (el.textContent = loginEmail));
   loginError('');
   const input = $(`[data-step="${step}"] input`, modal);
-  if (input && step !== 'email') setTimeout(() => input.focus(), 50);
+  if (input) setTimeout(() => input.focus(), 50);
 }
 function loginError(msg) {
   $('#loginError').textContent = msg;
@@ -143,6 +143,12 @@ $$('[data-close]', modal).forEach((b) => b.addEventListener('click', closeLogin)
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) closeLogin(); });
 $$('[data-goto]', modal).forEach((b) => b.addEventListener('click', () => showStep(b.dataset.goto)));
 
+// 1º passo: como a pessoa entra no Skoob; 2º: o e-mail
+$$('[data-mode]', modal).forEach((b) => b.addEventListener('click', () => {
+  loginMode = b.dataset.mode;
+  showStep('email');
+}));
+
 $('[data-step="email"]').addEventListener('submit', (e) => {
   e.preventDefault();
   busy(e.target, async () => {
@@ -151,11 +157,12 @@ $('[data-step="email"]').addEventListener('submit', (e) => {
     try {
       ({ exists } = await api('/api/auth/check-email', { email: loginEmail }));
     } catch (err) {
-      // o Skoob às vezes bloqueia essa checagem: segue para a escolha do jeito de entrar mesmo assim
+      // o Skoob às vezes bloqueia essa checagem: segue mesmo assim
       if (!/bloqueando/i.test(err.message)) throw err;
     }
     if (!exists) throw new Error('Não achamos uma conta no Skoob com esse e-mail. Confira se digitou certo. Se você entra pelo Facebook, use o e-mail da sua conta do Facebook.');
-    showStep('method');
+    if (loginMode === 'password') return showStep('password');
+    await sendLink();
   });
 });
 
@@ -169,19 +176,23 @@ $('[data-step="password"]').addEventListener('submit', (e) => {
   });
 });
 
+// pede ao Skoob o link de acesso por e-mail e abre o tutorial de copiar o link
+async function sendLink() {
+  try {
+    await api('/api/auth/email-link', { email: loginEmail });
+    showStep('link');
+  } catch (err) {
+    // mesmo sem novo envio, deixa colar um link que já chegou antes
+    if (/limite|bloqueando/i.test(err.message)) showStep('link');
+    loginError(err.message);
+  }
+}
 $$('[data-send-link]', modal).forEach((b) =>
   b.addEventListener('click', async () => {
     b.disabled = true;
     b.classList.add('sending');
     loginError('');
-    try {
-      await api('/api/auth/email-link', { email: loginEmail });
-      showStep('link');
-    } catch (err) {
-      // mesmo sem novo envio, deixa colar um link que já chegou antes
-      if (/limite|bloqueando/i.test(err.message)) showStep('link');
-      loginError(err.message);
-    } finally {
+    try { await sendLink(); } finally {
       b.disabled = false;
       b.classList.remove('sending');
     }

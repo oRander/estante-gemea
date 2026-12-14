@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=2" />
-  <script src="tema.js?v=2"></script>
+  <link rel="stylesheet" href="style.css?v=3" />
+  <script src="tema.js?v=3"></script>
 </head>
 <body>
   <!-- ============ TOPO ============ -->
@@ -182,26 +182,26 @@
       <button class="modal-x" data-close aria-label="Fechar">×</button>
       <span class="logo">estante<span>gêmea</span></span>
 
-      <form class="step" data-step="email">
-        <h2 id="loginTitle">Entre com sua conta Skoob</h2>
-        <p class="muted">Digite o e-mail da sua conta no Skoob.</p>
-        <label class="field">E-mail<input type="email" name="email" required autocomplete="email" placeholder="voce@email.com" /></label>
-        <button class="btn btn-block" type="submit">Continuar</button>
-      </form>
-
       <!-- como a pessoa entra no Skoob? -->
-      <div class="step" data-step="method" hidden>
-        <h2>Como você entra no Skoob?</h2>
-        <p class="muted">Conta <b data-email></b> · <button type="button" class="btn-link" data-goto="email">trocar</button></p>
-        <button type="button" class="choice" data-send-link>
+      <div class="step" data-step="method">
+        <h2 id="loginTitle">Entre com sua conta Skoob</h2>
+        <p class="muted">Como você entra no Skoob?</p>
+        <button type="button" class="choice" data-mode="link">
           <span class="choice-icons"><span class="ic fb">f</span><span class="ic gg">G</span><span class="ic ap"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="#fff" d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.9-.8-3.1-.8-1.6 0-3 .9-3.9 2.3-1.7 2.9-.4 7.2 1.2 9.6.8 1.2 1.7 2.4 3 2.4 1.2 0 1.6-.8 3.1-.8 1.4 0 1.8.8 3.1.8 1.3 0 2.1-1.2 2.9-2.3.9-1.3 1.3-2.6 1.3-2.7 0 0-2.6-1-2.7-4.1zM14.2 5.6c.6-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.4-.6.7-1.1 1.8-1 2.9 1.1.1 2.2-.6 2.8-1.3z"/></svg></span></span>
           <span><b>Com Facebook, Google ou Apple</b><small>ou não sei minha senha. O Skoob manda um link de acesso para o seu e-mail.</small></span>
         </button>
-        <button type="button" class="choice" data-goto="password">
+        <button type="button" class="choice" data-mode="password">
           <span class="choice-icons"><span class="ic key">🔑</span></span>
           <span><b>Com e-mail e senha</b><small>Digite a mesma senha que você usa no Skoob.</small></span>
         </button>
       </div>
+
+      <form class="step" data-step="email" hidden>
+        <h2>Qual o e-mail da sua conta?</h2>
+        <p class="muted" data-email-hint>Digite o e-mail da sua conta no Skoob. · <button type="button" class="btn-link" data-goto="method">voltar</button></p>
+        <label class="field">E-mail<input type="email" name="email" required autocomplete="email" placeholder="voce@email.com" /></label>
+        <button class="btn btn-block" type="submit">Continuar</button>
+      </form>
 
       <form class="step" data-step="password" hidden>
         <h2>Senha do Skoob</h2>
@@ -255,6 +255,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=2"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>
