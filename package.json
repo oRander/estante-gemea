@@ -5,16 +5,24 @@
   "main": "server.js",
   "type": "commonjs",
   "scripts": {
+    "build": "tsc",
+    "prepare": "tsc",
     "start": "node server.js",
-    "demo": "node -e \"process.env.SKOOB_DEMO='1';require('./server.js')\"",
-    "test": "node --test test/*.test.js"
+    "dev": "tsc && node server.js",
+    "demo": "tsc && node -e \"process.env.SKOOB_DEMO='1';require('./server.js')\"",
+    "typecheck": "tsc --noEmit",
+    "test": "tsc && node --test dist/test/*.test.js"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
-    "cheerio": "^1.0.0",
     "express": "^4.21.2"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "@types/express": "^4.17.25",
+    "@types/node": "^22.20.8",
+    "typescript": "^7.0.2"
+  }
 }

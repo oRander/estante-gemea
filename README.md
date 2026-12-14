@@ -3,6 +3,14 @@
 Plataforma web que lê seu perfil do Skoob e recomenda livros a partir dos seus **leitores gêmeos**:
 pessoas que deram as mesmas notas que você aos livros que você mais amou.
 
+**No ar:** https://estante-gemea.onrender.com · o botão **Ver um exemplo** mostra o site funcionando
+com uma estante fictícia, sem precisar entrar com a conta do Skoob.
+
+![Recomendações do exemplo com estante fictícia](docs/exemplo.jpg)
+
+**Stack:** Node.js + TypeScript + Express no servidor, HTML/CSS/JavaScript sem framework no navegador,
+testes com `node:test`, CI no GitHub Actions e deploy no Render.
+
 ## Como funciona a recomendação
 
 1. Pega seus favoritos (nota ≥ 4) e os livros que você avaliou mal (≤ 2,5) ou marcou “Não curti”.
@@ -18,7 +26,7 @@ pessoas que deram as mesmas notas que você aos livros que você mais amou.
    de uma série), sem mudar o seu gosto.
 
 Na lista dá para **filtrar por gênero** e **copiar a lista** como texto para mandar a alguém.
-O site segue o **modo escuro** do sistema.
+O site segue o **modo escuro** do sistema, e o botão no topo troca a cor entre **azul** e **verde**.
 
 ## Avaliação do algoritmo
 
@@ -51,10 +59,11 @@ Conclusões:
 Requer Node.js 20+.
 
 ```bash
-npm install
+npm install        # também compila o TypeScript (src/ -> dist/)
 npm start          # usa o Skoob de verdade -> http://localhost:3000
 npm run demo       # dados fictícios; qualquer e-mail/senha entra
-npm test           # testes (algoritmo com os dados fictícios e leitura de séries)
+npm test           # compila e roda os testes (algoritmo, séries e rotas do servidor)
+npm run typecheck  # só confere os tipos
 ```
 
 No GitHub, `.github/workflows/testes.yml` roda os testes a cada push e
@@ -119,11 +128,16 @@ e leva de 2 a 3 minutos.
 ## Estrutura
 
 ```
-server.js            servidor Express: login, sessões, fila e /api/recommend (progresso em NDJSON)
-src/skoob.js         cliente da API do Skoob (login, estante, resenhas, gêneros)
-src/recommender.js   algoritmo de recomendação
-src/demo.js          dados fictícios para testes (npm run demo, npm test)
-test/                testes (node --test)
-public/              site (index.html, style.css, app.js, privacidade.html)
-render.yaml          configuração de deploy no Render
+src/server.ts          servidor Express: login, sessões, fila, /api/recommend (progresso em NDJSON), /api/exemplo
+src/skoob.ts           cliente da API do Skoob (login, estante, resenhas, gêneros)
+src/recommender.ts     algoritmo de recomendação (v2)
+src/recommender-v1.ts  versão anterior, mantida para a avaliação comparar
+src/evaluate.ts        avaliação offline das versões
+src/series.ts          reconhece série e volume pelo título
+src/demo.ts            dados fictícios (npm run demo, exemplo sem login, testes)
+src/types.ts           tipos compartilhados
+test/                  testes (node:test)
+public/                site (index.html, style.css, app.js, tema.js, privacidade.html)
+server.js              ponto de entrada: sobe o servidor compilado em dist/
+render.yaml            configuração de deploy no Render
 ```

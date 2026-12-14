@@ -12,7 +12,38 @@
 //
 // opts.rankBy = 'popular' gera a linha de base da avaliação (só conta os gêmeos).
 
-const { parseSeries, normalizeText } = require('./series');
+import { parseSeries, normalizeText, type Series } from './series';
+import type { Agreement, Book, BookInfo, FullRecommendResult, Progress, Rater, RecommendOptions, RecommendResult, Recommendation, Source, Twin } from './types';
+
+/** Candidato a gêmeo enquanto o algoritmo trabalha. */
+interface Neighbor extends Omit<Rater, 'rating'> {
+  seedWeight: number;
+  agreements: Agreement[];
+  loved: Set<string>;
+  shelf?: Book[];
+  mean?: number;
+  similarity: number;
+  common?: number;
+  shelfSize?: number;
+  weight?: number;
+}
+
+/** Livro candidato a recomendação. */
+interface Candidate {
+  book: Book;
+  score: number;
+  fans: number;
+  ratingSum: number;
+  because: Map<string, number>;
+  fanIds: string[];
+  genres?: string[];
+  skoobAvg?: number | null;
+  genreFit?: number;
+  onWishlist?: boolean;
+  finalScore?: number;
+  series?: Series | null;
+  seriesNote?: string | null;
+}
 
 const GENERIC_GENRES = new Set(['Literatura Estrangeira', 'Literatura Brasileira', 'Ficção', 'Não-ficção', 'Nacional', 'Estrangeiro']);
 const DISLIKE_MAX = 2.5; // nota até 2,5 = não gostou
@@ -20,8 +51,9 @@ const ABANDONED_RATING = 1.5; // abandonado sem nota vale como 1,5
 const OWNED_STATUS = new Set(['read', 'reading', 'rereading', 'abandoned']);
 const MAX_PER_AUTHOR = 2;
 
-async function mapLimit(items, limit, fn) {
-  const out = new Array(items.length);
+/** Roda fn em cada item, no máximo `limit` ao mesmo tempo. Erros viram { error }. */
+export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, idx: number) => Promise<R>): Promise<(R | { error: unknown })[]> {
+  const out: (R | { error: unknown })[] = new Array(items.length);
   let i = 0;
   const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
     while (i < items.length) {
@@ -38,7 +70,7 @@ async function mapLimit(items, limit, fn) {
 }
 
 /** Peso pela data de leitura: gosto recente vale mais. */
-function recencyWeight(book, now = Date.now()) {
+function recencyWeight(book: Book, now = Date.now()): number {
   if (!book.finishedAt) return 0.7;
   const years = (now - new Date(book.finishedAt).getTime()) / (365.25 * 24 * 3600 * 1000);
   if (!(years >= 0)) return 0.7;
@@ -46,17 +78,19 @@ function recencyWeight(book, now = Date.now()) {
 }
 
 /** Nota "efetiva": abandonado sem nota conta como nota baixa. */
-const effRating = (b) => (b.rating > 0 ? b.rating : b.status === 'abandoned' ? ABANDONED_RATING : 0);
+const effRating = (b: Book): number => (b.rating > 0 ? b.rating : b.status === 'abandoned' ? ABANDONED_RATING : 0);
 
 /** Média encolhida para 3,5 (quem tem poucas notas fica perto da média geral). */
-function shrunkMean(ratings, prior = 3.5, k = 2) {
+function shrunkMean(ratings: number[], prior = 3.5, k = 2): number {
   const sum = ratings.reduce((a, b) => a + b, 0);
   return (sum + prior * k) / (ratings.length + k);
 }
 
-const normAuthor = (a) => normalizeText(a).replace(/ /g, '');
+const normAuthor = (a: string) => normalizeText(a).replace(/ /g, '');
 
-async function recommend(source, userId, opts = {}, onProgress = () => {}) {
+export async function recommend(source: Source, userId: string, opts: RecommendOptions & { rankBy: 'popular' }, onProgress?: Progress): Promise<RecommendResult>;
+export async function recommend(source: Source, userId: string, opts?: RecommendOptions, onProgress?: Progress): Promise<FullRecommendResult>;
+export async function recommend(source: Source, userId: string, opts: RecommendOptions = {}, onProgress: Progress = () => {}): Promise<RecommendResult> {
   const {
     minRating = 4,
     tolerance = 0.5,
@@ -75,12 +109,12 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
 
   // --------------------------------------------------------------------------
   // 1. Sua estante
-  const rw = (b) => (recency ? recencyWeight(b) : 1);
+  const rw = (b: Book) => (recency ? recencyWeight(b) : 1);
   onProgress('Lendo sua estante no Skoob…', 3);
   const [user, myBooks] = await Promise.all([source.getUser(userId), source.getBookcase(userId)]);
   if (!myBooks.length) throw new Error('Não encontrei livros na estante desse perfil.');
 
-  const myRating = new Map(); // bookId -> { r, w } nota efetiva e peso de recência
+  const myRating = new Map<string, { r: number; w: number }>(); // nota efetiva e peso de recência
   for (const b of myBooks) {
     const r = effRating(b);
     if (r > 0) myRating.set(b.bookId, { r, w: rw(b) });
@@ -89,7 +123,7 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
   const myMean = shrunkMean([...myRating.values()].map((x) => x.r));
 
   // "já tenho": lidos, lendo, relendo, abandonados ou avaliados. "Quero ler" pode ser recomendado.
-  const owned = new Set(myBooks.filter((b) => OWNED_STATUS.has(b.status) || b.rating > 0 || (!b.status && b.bookId)).map((b) => b.bookId));
+  const owned = new Set(myBooks.filter((b) => OWNED_STATUS.has(b.status || '') || b.rating > 0 || (!b.status && b.bookId)).map((b) => b.bookId));
   const wishlist = new Set(myBooks.filter((b) => b.status === 'want_to_read' && !(b.rating > 0)).map((b) => b.bookId));
   if (useWishlist) for (const id of wishlist) owned.delete(id);
   for (const b of readBooks) owned.add(b.bookId);
@@ -102,16 +136,16 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
   if (!liked.length) {
     throw new Error(`Nenhum livro com nota ≥ ${String(minRating).replace('.', ',')} na estante. Avalie alguns livros no Skoob e tente de novo.`);
   }
-  const disliked = [
+  const disliked: (Pick<Book, 'bookId' | 'editionId' | 'title' | 'author' | 'rating'>)[] = [
     ...myBooks.filter((b) => effRating(b) > 0 && effRating(b) <= DISLIKE_MAX).map((b) => ({ ...b, rating: effRating(b) })),
     ...dislikedBooks.map((d) => ({ ...d, rating: 1 })),
   ];
 
   // séries que você já começou (e as que você não curtiu)
-  const mySeries = new Map(); // key -> { read:Set<n>, bad }
+  const mySeries = new Map<string, { read: Set<number>; bad: boolean; name: string }>();
   for (const b of myBooks) {
     const s = parseSeries(b.title);
-    if (!s || !(OWNED_STATUS.has(b.status) || b.rating > 0)) continue;
+    if (!s || !(OWNED_STATUS.has(b.status || '') || b.rating > 0)) continue;
     const e = mySeries.get(s.key) || { read: new Set(), bad: false, name: s.name };
     e.read.add(s.n);
     const r = effRating(b);
@@ -132,7 +166,7 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
 
   // --------------------------------------------------------------------------
   // 2. Candidatos a gêmeo
-  const neighbors = new Map();
+  const neighbors = new Map<string, Neighbor>();
   let done = 0;
   await mapLimit(liked, 3, async (book) => {
     const raters = await source.getBookRaters(book);
@@ -142,7 +176,7 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
       if (diff > tolerance) continue;
       const n = neighbors.get(r.userId) || {
         userId: r.userId, name: r.name, username: r.username, avatar: r.avatar, url: r.url,
-        seedWeight: 0, agreements: [], loved: new Set(),
+        seedWeight: 0, agreements: [], loved: new Set(), similarity: 0,
       };
       n.seedWeight += 1 - diff / (tolerance + 1);
       n.agreements.push({ title: book.title, theirs: r.rating, mine: book.rating });
@@ -178,7 +212,7 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
         const w = mine.w;
         if (mine.r <= DISLIKE_MAX && theirs >= 4) sum -= 1.5 * w; // amou o que você detestou
         else if (mine.r >= 4 && theirs <= DISLIKE_MAX) sum -= 1 * w; // detestou o que você amou
-        else sum += (1 - Math.abs(center ? mine.r - myMean - (theirs - n.mean) : mine.r - theirs) / 2) * w; // desvios da média parecidos
+        else sum += (1 - Math.abs(center ? mine.r - myMean - (theirs - n.mean!) : mine.r - theirs) / 2) * w; // desvios da média parecidos
         wsum += w;
       }
       n.similarity = (sum + 0.5 * 3) / (wsum + 3);
@@ -189,8 +223,8 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
   });
   if (failed === pool.length) throw new Error('Não consegui ler as estantes dos outros leitores. Tente de novo em instantes.');
 
-  const twinsAll = pool
-    .filter((n) => n.shelf && n.similarity >= 0.45)
+  const twinsAll: (Neighbor & { shelf: Book[]; weight: number })[] = pool
+    .filter((n): n is Neighbor & { shelf: Book[] } => Boolean(n.shelf) && n.similarity >= 0.45)
     .map((n) => Object.assign(n, { weight: n.seedWeight * n.similarity ** 2 }))
     .sort((a, b) => b.weight - a.weight)
     .slice(0, maxNeighbors);
@@ -198,13 +232,13 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
 
   // --------------------------------------------------------------------------
   // 4. O que os gêmeos avaliaram acima da própria média
-  const candidates = new Map();
+  const candidates = new Map<string, Candidate>();
   for (const n of twinsAll) {
     for (const b of n.shelf) {
       const r = effRating(b);
       if (!r || owned.has(b.bookId) || dislikedIds.has(b.bookId)) continue;
-      const dev = center ? r - n.mean : r >= minRating ? (r - 3) / 2 : 0;
-      const c = candidates.get(b.bookId) || { book: b, score: 0, fans: 0, ratingSum: 0, because: new Map(), fanIds: [] };
+      const dev = center ? r - n.mean! : r >= minRating ? (r - 3) / 2 : 0;
+      const c: Candidate = candidates.get(b.bookId) || { book: b, score: 0, fans: 0, ratingSum: 0, because: new Map(), fanIds: [] };
       c.score += n.weight * dev; // abaixo da média da pessoa também conta (negativo)
       if (r >= minRating && dev > 0) {
         n.loved.add(b.bookId);
@@ -230,16 +264,16 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
   // 5. Gêneros, autores, popularidade, "Quero ler"
   const profileBooks = [...liked, ...disliked.slice(0, 15)];
   const toFetch = [...profileBooks, ...ranked.map((c) => c.book)];
-  const info = new Map();
+  const info = new Map<string, BookInfo>();
   done = 0;
   await mapLimit(toFetch, 4, async (b) => {
     if (!info.has(b.bookId)) info.set(b.bookId, await source.getBookInfo(b));
     onProgress(`Analisando gêneros e ajustando ao seu gosto… (${++done}/${toFetch.length})`, 75 + Math.round((done / toFetch.length) * 23));
   });
 
-  const genreStats = new Map();
+  const genreStats = new Map<string, { sum: number; n: number }>();
   for (const b of profileBooks) {
-    const w = rw(b);
+    const w = rw(b as Book);
     for (const g of info.get(b.bookId)?.genres || []) {
       if (GENERIC_GENRES.has(g)) continue;
       const s = genreStats.get(g) || { sum: 0, n: 0 };
@@ -248,7 +282,7 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
       genreStats.set(g, s);
     }
   }
-  const genrePref = (g) => {
+  const genrePref = (g: string): number => {
     const s = genreStats.get(g);
     return s ? s.sum / (s.n + 1) : 0;
   };
@@ -258,7 +292,7 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
   const medianReaders = allReaders[Math.floor(allReaders.length / 2)] || 1;
 
   for (const c of ranked) {
-    const bi = info.get(c.book.bookId) || { genres: [] };
+    const bi: Partial<BookInfo> & { genres: string[] } = info.get(c.book.bookId) || { genres: [] };
     c.genres = bi.genres.filter((g) => !GENERIC_GENRES.has(g));
     c.skoobAvg = bi.avgRating;
     const prefs = c.genres.map(genrePref).filter((p) => p !== 0);
@@ -275,8 +309,8 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
 
   // --------------------------------------------------------------------------
   // 6. Séries: um volume por série — o próximo que você deve ler
-  const bySeries = new Map();
-  const solo = [];
+  const bySeries = new Map<string, (Candidate & { series: Series })[]>();
+  const solo: Candidate[] = [];
   for (const c of ranked) {
     if (!diversity || !c.series) {
       solo.push(c);
@@ -286,7 +320,7 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
     if (mine?.bad) continue; // série que você não curtiu
     if (mine?.read.has(c.series.n)) continue;
     const list = bySeries.get(c.series.key) || [];
-    list.push(c);
+    list.push(c as Candidate & { series: Series });
     bySeries.set(c.series.key, list);
   }
   for (const [key, list] of bySeries) {
@@ -295,7 +329,7 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
     const rep = list[0]; // menor volume ainda não lido
     let next = 1;
     if (mine) while (mine.read.has(next)) next++;
-    rep.finalScore = Math.max(...list.map((c) => c.finalScore)) + 0.25 * list.slice(1).reduce((a, c) => a + Math.max(0, c.finalScore), 0);
+    rep.finalScore = Math.max(...list.map((c) => c.finalScore!)) + 0.25 * list.slice(1).reduce((a, c) => a + Math.max(0, c.finalScore!), 0);
     rep.fans = Math.max(...list.map((c) => c.fans));
     rep.seriesNote = mine
       ? rep.series.n === next
@@ -311,9 +345,9 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
 
   // --------------------------------------------------------------------------
   // 7. Variedade: no máximo MAX_PER_AUTHOR por autor
-  solo.sort((a, b) => b.finalScore - a.finalScore);
-  const perAuthor = new Map();
-  const final = [];
+  solo.sort((a, b) => b.finalScore! - a.finalScore!);
+  const perAuthor = new Map<string, number>();
+  const final: Candidate[] = [];
   for (const c of solo) {
     const a = normAuthor(c.book.author);
     if (a) {
@@ -325,24 +359,24 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
     if (final.length >= limit) break;
   }
 
-  const recs = final.map((c, _i, arr) => ({
-    ...c.book,
-    rating: undefined,
-    status: undefined,
-    finishedAt: undefined,
-    score: +c.finalScore.toFixed(2),
-    match: Math.max(55, Math.round(99 * Math.sqrt(Math.max(0, c.finalScore) / arr[0].finalScore))),
+  const recs: Recommendation[] = final.map((c, _i, arr) => {
+    const { rating: _r, status: _s, finishedAt: _f, ...book } = c.book;
+    return {
+    ...book,
+    score: +c.finalScore!.toFixed(2),
+    match: Math.max(55, Math.round(99 * Math.sqrt(Math.max(0, c.finalScore!) / arr[0].finalScore!))),
     fans: c.fans,
     avgRating: c.ratingSum ? +(c.ratingSum / Math.max(1, c.fanIds.length)).toFixed(1) : null,
     skoobAvg: c.skoobAvg,
-    genres: c.genres.slice(0, 3),
+    genres: (c.genres || []).slice(0, 3),
     because: [...c.because].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([title]) => title),
     fanIds: c.fanIds,
     onWishlist: c.onWishlist,
     seriesNote: c.seriesNote || null,
-  }));
+    };
+  });
 
-  const twins = twinsAll.map((n) => ({
+  const twins: Twin[] = twinsAll.map((n) => ({
     id: n.userId,
     name: n.name,
     username: n.username,
@@ -350,13 +384,13 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
     url: n.url,
     agreements: n.agreements,
     similarity: Math.round(n.similarity * 100),
-    common: n.common,
-    shelfSize: n.shelfSize,
+    common: n.common || 0,
+    shelfSize: n.shelfSize || 0,
     lovedRecs: recs.filter((r) => n.loved.has(r.bookId)).map((r) => r.title),
   }));
 
   const topGenres = [...genreStats.keys()]
-    .map((g) => [g, genrePref(g)])
+    .map((g): [string, number] => [g, genrePref(g)])
     .filter(([, p]) => Math.abs(p) >= 0.25)
     .sort((a, b) => b[1] - a[1]);
 
@@ -378,5 +412,3 @@ async function recommend(source, userId, opts = {}, onProgress = () => {}) {
     twins,
   };
 }
-
-module.exports = { recommend };

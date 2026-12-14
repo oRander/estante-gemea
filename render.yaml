@@ -5,7 +5,7 @@ services:
     name: estante-gemea
     runtime: node
     plan: free
-    buildCommand: npm ci
+    buildCommand: npm ci # também compila o TypeScript (script "prepare")
     startCommand: node server.js
     healthCheckPath: /healthz
     envVars:

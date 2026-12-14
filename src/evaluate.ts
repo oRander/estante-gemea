@@ -9,11 +9,20 @@
 //
 // Cada "rodada" esconde um grupo diferente (validação cruzada em k partes).
 
-const v1 = require('./recommender-v1');
-const v2 = require('./recommender');
-const { parseSeries } = require('./series');
+import * as v1 from './recommender-v1';
+import * as v2 from './recommender';
+import { parseSeries } from './series';
+import type { Book, Progress, RecommendOptions, Recommendation, Source } from './types';
 
-const VARIANTS = [
+interface Variant {
+  id: string;
+  name: string;
+  run(s: Source, u: string, o: RecommendOptions, p: Progress): Promise<{ recommendations: Recommendation[] }>;
+}
+
+type Round = Record<string, number | string | string[] | null>;
+
+const VARIANTS: Variant[] = [
   { id: 'popular', name: 'Linha de base: mais amados pelos gêmeos', run: (s, u, o, p) => v2.recommend(s, u, { ...o, rankBy: 'popular' }, p) },
   { id: 'v1', name: 'Algoritmo anterior (v1)', run: (s, u, o, p) => v1.recommend(s, u, o, p) },
   { id: 'v2', name: 'Algoritmo novo (v2)', run: (s, u, o, p) => v2.recommend(s, u, o, p) },
@@ -23,12 +32,17 @@ const VARIANTS = [
   { id: 'v2-sem-series', name: 'v2 sem séries/limite por autor', run: (s, u, o, p) => v2.recommend(s, u, { ...o, diversity: false }, p) },
 ];
 
-function rng(seed) {
+function rng(seed: number): () => number {
   let s = seed >>> 0;
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
 }
 
-async function evaluate(source, userId, { folds = 3, K = [10, 24], seed = 7, only = null } = {}, onProgress = () => {}) {
+export async function evaluate(
+  source: Source,
+  userId: string,
+  { folds = 3, K = [10, 24], seed = 7, only = null as string[] | null } = {},
+  onProgress: Progress = () => {}
+) {
   const variants = only ? VARIANTS.filter((v) => only.includes(v.id)) : VARIANTS;
   const shelf = await source.getBookcase(userId);
   const positives = shelf.filter((b) => b.rating >= 4);
@@ -36,10 +50,10 @@ async function evaluate(source, userId, { folds = 3, K = [10, 24], seed = 7, onl
 
   // embaralha (sempre do mesmo jeito) e divide em partes
   const r = rng(seed);
-  const shuffled = positives.map((b) => [r(), b]).sort((a, b) => a[0] - b[0]).map(([, b]) => b);
+  const shuffled = positives.map((b): [number, Book] => [r(), b]).sort((a, b) => a[0] - b[0]).map(([, b]) => b);
   const parts = Array.from({ length: folds }, (_, i) => shuffled.filter((_, j) => j % folds === i));
 
-  const results = Object.fromEntries(variants.map((v) => [v.id, { name: v.name, rounds: [] }]));
+  const results: Record<string, { name: string; rounds: Round[] }> = Object.fromEntries(variants.map((v) => [v.id, { name: v.name, rounds: [] }]));
   const total = folds * variants.length;
   let step = 0;
 
@@ -47,7 +61,7 @@ async function evaluate(source, userId, { folds = 3, K = [10, 24], seed = 7, onl
     const hidden = new Map(parts[f].map((b) => [b.bookId, b]));
     const hiddenSeries = new Set(parts[f].map((b) => parseSeries(b.title)?.key).filter(Boolean));
     // fonte que "esquece" os livros escondidos só na estante da pessoa avaliada
-    const masked = {
+    const masked: Source = {
       ...source,
       getBookcase: async (id, o) => {
         const list = await source.getBookcase(id, o);
@@ -58,16 +72,16 @@ async function evaluate(source, userId, { folds = 3, K = [10, 24], seed = 7, onl
     for (const v of variants) {
       const label = `Rodada ${f + 1}/${folds} · ${v.name}`;
       onProgress(label + '…', Math.round((step / total) * 100));
-      let recs = [];
-      let error = null;
+      let recs: Recommendation[] = [];
+      let error: string | null = null;
       try {
         const out = await v.run(masked, userId, { limit: Math.max(...K) }, () => {});
         recs = out.recommendations;
       } catch (e) {
-        error = e.message;
+        error = (e as Error).message;
       }
       step++;
-      const round = { hidden: hidden.size, error };
+      const round: Round = { hidden: hidden.size, error };
       let firstHit = 0;
       recs.forEach((b, i) => {
         if (!firstHit && hidden.has(b.bookId)) firstHit = i + 1;
@@ -91,21 +105,20 @@ async function evaluate(source, userId, { folds = 3, K = [10, 24], seed = 7, onl
   // médias
   const summary = variants.map((v) => {
     const rs = results[v.id].rounds.filter((x) => !x.error);
-    const avg = (key) => (rs.length ? rs.reduce((a, x) => a + x[key], 0) / rs.length : 0);
-    const row = { id: v.id, name: v.name, rounds: rs.length, errors: results[v.id].rounds.filter((x) => x.error).map((x) => x.error) };
+    const num = (x: Round, key: string) => Number(x[key]) || 0;
+    const avg = (key: string) => (rs.length ? rs.reduce((a, x) => a + num(x, key), 0) / rs.length : 0);
+    const row: Record<string, unknown> = { id: v.id, name: v.name, rounds: rs.length, errors: results[v.id].rounds.filter((x) => x.error).map((x) => x.error) };
     for (const k of K) {
-      row[`hits@${k}`] = rs.reduce((a, x) => a + x[`hits@${k}`], 0);
-      row[`seriesHits@${k}`] = rs.reduce((a, x) => a + x[`seriesHits@${k}`], 0);
+      row[`hits@${k}`] = rs.reduce((a, x) => a + num(x, `hits@${k}`), 0);
+      row[`seriesHits@${k}`] = rs.reduce((a, x) => a + num(x, `seriesHits@${k}`), 0);
       row[`precision@${k}`] = +avg(`precision@${k}`).toFixed(3);
       row[`recall@${k}`] = +avg(`recall@${k}`).toFixed(3);
     }
     row.mrr = +avg('rr').toFixed(3);
-    row.hitTitles = [...new Set(rs.flatMap((x) => x.hitTitles || []))];
+    row.hitTitles = [...new Set(rs.flatMap((x) => (x.hitTitles as string[]) || []))];
     return row;
   });
 
   onProgress('Avaliação concluída.', 100);
   return { positives: positives.length, hiddenPerRound: parts.map((p) => p.length), folds, K, summary };
 }
-
-module.exports = { evaluate };
